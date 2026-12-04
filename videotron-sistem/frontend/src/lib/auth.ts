@@ -1,0 +1,283 @@
+import { API_BASE_URL } from "@/lib/api";
+
+export type UserRole = "SUPER_ADMIN" | "ADMIN" | "GUDANG" | "PIC";
+export type Branch = "BANDUNG" | "JAKARTA" | "YOGYAKARTA" | "SURABAYA";
+
+export const BRANCH_LABELS: Record<Branch, string> = {
+  BANDUNG: "Bandung (Pusat)",
+  JAKARTA: "Jakarta",
+  YOGYAKARTA: "Yogyakarta",
+  SURABAYA: "Surabaya",
+};
+
+export const BRANCH_OPTIONS: ReadonlyArray<{ value: Branch; label: string }> = [
+  { value: "BANDUNG", label: "Bandung (Pusat)" },
+  { value: "JAKARTA", label: "Jakarta" },
+  { value: "YOGYAKARTA", label: "Yogyakarta" },
+  { value: "SURABAYA", label: "Surabaya" },
+];
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  username: string;
+  email?: string;
+  avatarUrl?: string | null;
+  role: UserRole;
+  branch?: Branch;
+  twoFactorEnabled?: boolean;
+  lastLoginAt?: string | null;
+}
+
+export interface StoredAuthSession {
+  user: AuthUser;
+}
+
+export interface LoginStepOneResponse {
+  requiresTwoFactor: boolean;
+  method: "EMAIL_OTP";
+  maskedEmail: string;
+  tempToken: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+  message: string;
+  devOtpPreview?: string;
+}
+
+export interface ResendOtpResponse {
+  requiresTwoFactor: boolean;
+  method: "EMAIL_OTP";
+  maskedEmail: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+  remainingResends: number;
+  message: string;
+  devOtpPreview?: string;
+}
+
+export interface VerifyTwoFactorResponse {
+  tokenType: string;
+  expiresIn: string;
+  user: AuthUser;
+}
+
+export class AuthApiError extends Error {
+  statusCode: number;
+  failedAttempts?: number;
+  remainingAttemptsBeforeLock?: number;
+  retryAfterSeconds?: number;
+  lockedUntil?: string;
+
+  constructor(params: {
+    message: string;
+    statusCode: number;
+    failedAttempts?: number;
+    remainingAttemptsBeforeLock?: number;
+    retryAfterSeconds?: number;
+    lockedUntil?: string;
+  }) {
+    super(params.message);
+    this.name = "AuthApiError";
+    this.statusCode = params.statusCode;
+    this.failedAttempts = params.failedAttempts;
+    this.remainingAttemptsBeforeLock = params.remainingAttemptsBeforeLock;
+    this.retryAfterSeconds = params.retryAfterSeconds;
+    this.lockedUntil = params.lockedUntil;
+  }
+}
+
+const SESSION_STORAGE_KEY = "visitiga_internal_session";
+
+export function getStoredSession(): StoredAuthSession | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as StoredAuthSession;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredSession(session: StoredAuthSession): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+}
+
+export function clearStoredSession(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(SESSION_STORAGE_KEY);
+}
+
+async function parseAuthResponse<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const rawMsg = Array.isArray(body?.message)
+      ? body.message.join(", ")
+      : typeof body?.message === "string"
+        ? body.message
+        : "Permintaan autentikasi gagal diproses.";
+
+    throw new AuthApiError({
+      message: rawMsg,
+      statusCode: res.status,
+      failedAttempts:
+        typeof body?.failedAttempts === "number"
+          ? body.failedAttempts
+          : undefined,
+      remainingAttemptsBeforeLock:
+        typeof body?.remainingAttemptsBeforeLock === "number"
+          ? body.remainingAttemptsBeforeLock
+          : undefined,
+      retryAfterSeconds:
+        typeof body?.retryAfterSeconds === "number"
+          ? body.retryAfterSeconds
+          : undefined,
+      lockedUntil:
+        typeof body?.lockedUntil === "string" ? body.lockedUntil : undefined,
+    });
+  }
+  return body as T;
+}
+
+export async function requestLoginStepOne(payload: {
+  username: string;
+  password: string;
+}): Promise<LoginStepOneResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseAuthResponse<LoginStepOneResponse>(res);
+}
+
+export async function requestVerifyEmailOtp(payload: {
+  tempToken: string;
+  otpCode: string;
+}): Promise<VerifyTwoFactorResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/2fa/verify`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const verified = await parseAuthResponse<VerifyTwoFactorResponse>(res);
+  saveStoredSession({
+    user: verified.user,
+  });
+  return verified;
+}
+
+export async function requestResendEmailOtp(payload: {
+  tempToken: string;
+}): Promise<ResendOtpResponse> {
+  const res = await fetch(`${API_BASE_URL}/auth/2fa/resend`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseAuthResponse<ResendOtpResponse>(res);
+}
+
+let activeRefreshPromise: Promise<StoredAuthSession | null> | null = null;
+
+export async function refreshStoredSession(): Promise<StoredAuthSession | null> {
+  if (activeRefreshPromise) return activeRefreshPromise;
+
+  activeRefreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+      if (!res.ok) {
+        clearStoredSession();
+        return null;
+      }
+
+      const data = (await res.json()) as VerifyTwoFactorResponse;
+      const nextSession: StoredAuthSession = {
+        user: data.user,
+      };
+      saveStoredSession(nextSession);
+      return nextSession;
+    } catch {
+      return null;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
+export async function authenticatedFetch(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const url = path.startsWith("http")
+    ? path
+    : `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+
+  const firstRes = await fetch(url, {
+    ...init,
+    credentials: "include",
+  });
+  if (firstRes.status !== 401) {
+    return firstRes;
+  }
+
+  const refreshed = await refreshStoredSession();
+  if (!refreshed) {
+    return firstRes;
+  }
+
+  return fetch(url, {
+    ...init,
+    credentials: "include",
+  });
+}
+
+export async function fetchAuthenticatedProfile(): Promise<AuthUser | null> {
+  const res = await authenticatedFetch("/auth/me", { cache: "no-store" });
+  if (!res.ok) return null;
+  const user = (await res.json()) as AuthUser;
+  saveStoredSession({ user });
+  return user;
+}
+
+export async function logoutAuthenticatedSession(): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    // Abaikan kendala jaringan saat pembersihan sesi lokal
+  } finally {
+    clearStoredSession();
+  }
+}
+
+export function getRoleDashboardPath(role: UserRole): string {
+  switch (role) {
+    case "SUPER_ADMIN":
+      return "/portal/super-admin";
+    case "ADMIN":
+      return "/portal/admin";
+    case "PIC":
+      return "/portal/pic";
+    case "GUDANG":
+      return "/portal/gudang";
+  }
+}
+
+export function getRoleLoginPath(_role?: UserRole): string {
+  return "/login";
+}

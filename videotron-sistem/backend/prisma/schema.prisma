@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. RBAC & PENGGUNA
+// ==========================================
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  GUDANG
+  PIC
+}
+
+enum Branch {
+  BANDUNG    // Pusat
+  JAKARTA
+  YOGYAKARTA
+  SURABAYA
+}
+
+model User {
+  id                  String          @id @default(uuid())
+  name                String
+  username            String          @unique
+  email               String          @unique
+  password            String
+  avatarUrl           String?
+  role                Role            @default(PIC)
+  branch              Branch          @default(BANDUNG)
+  twoFactorEnabled    Boolean         @default(true) // Wajib aktif untuk seluruh role (SUPER_ADMIN, ADMIN, GUDANG, PIC)
+  failedLoginAttempts Int             @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  tickets             Ticket[]        @relation("PicTickets")
+  verifiedTickets     Ticket[]        @relation("VerifiedTickets")
+  verifiedSites       VideotronSite[] @relation("VerifiedSites")
+  stockMovements      StockMovement[]
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+}
+
+// ==========================================
+// 2. DYNAMIC COMPANY PROFILE CMS (FR-01)
+// ==========================================
+model LandingContent {
+  id         String   @id @default(uuid())
+  sectionKey String   @unique // e.g., "HERO", "ABOUT", "SERVICES", "CONTACT"
+  title      String
+  subtitle   String?
+  body       String?  @db.Text
+  mediaUrl   String?
+  updatedAt  DateTime @updatedAt
+}
+
+model PortfolioProject {
+  id          String    @id @default(uuid())
+  title       String
+  clientName  String?
+  location    String?
+  description String    @db.Text
+  imageUrl    String
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// ==========================================
+// 3. PUBLIC SERVICE REQUEST BOOKING (FR-02)
+// ==========================================
+enum ServiceOrderStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+model ServiceOrder {
+  id               String             @id @default(uuid())
+  clientName       String
+  clientPhone      String
+  clientEmail      String?
+  companyName      String?
+  location         String
+  issueDescription String             @db.Text
+  estimatedPrice   Float?
+  status           ServiceOrderStatus @default(PENDING)
+  ticket           Ticket?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+// ==========================================
+// 4. INVENTARIS GUDANG & STOK DINAMIS (FR-03, FR-04, FR-05, FR-11)
+// ==========================================
+enum ItemCategory {
+  SPAREPART_ASSET // Pemotongan permanen via SERVICE_PART_OUT atau DAMAGED_OUT
+  TOOLS_EQUIPMENT // Peminjaman operasional
+  CONSUMABLE      // Bahan habis pakai & konsumsi
+}
+
+enum MovementType {
+  IN               // Barang masuk / restock
+  SERVICE_PART_OUT // Pemakaian suku cadang untuk servis klien (permanen)
+  DAMAGED_OUT      // Barang rusak saat opname/operasional
+  WEEKLY_OPNAME    // Selisih hilang / salah hitung saat stock opname
+}
+
+model WarehouseSubCategory {
+  id              String          @id @default(uuid())
+  name            String          @unique // e.g., "LED Module P4", "Power Supply", "Receiving Card"
+  minStockPercent Float           @default(10.0) // Persentase peringatan stok minimum dari installedStock
+  items           InventoryItem[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model InventoryItem {
+  id             String                @id @default(uuid())
+  sku            String
+  branch         Branch                @default(BANDUNG)
+  name           String
+  category       ItemCategory
+  subCategoryId  String?
+  subCategory    WarehouseSubCategory? @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  availableStock Int                   @default(0) // Fisik siap pakai di gudang
+  installedStock Int                   @default(0) // Total unit aktif terpasang di lapangan
+  description    String?               @db.Text
+  lastOpnameAt   DateTime?
+  movements      StockMovement[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@unique([sku, branch])
+}
+
+model StockMovement {
+  id        String        @id @default(uuid())
+  itemId    String
+  item      InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  type      MovementType
+  quantity  Int           // Jumlah perubahan stok
+  notes     String?       @db.Text
+  ticketId  String?
+  ticket    Ticket?       @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime      @default(now())
+}
+
+// ==========================================
+// 5. NOC REAL-TIME MONITORING & TICKETING (FR-06 s/d FR-10)
+// ==========================================
+enum SiteStatus {
+  NORMAL          // Hijau
+  NEEDS_ATTENTION // Merah
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  NEEDS_REVISION
+}
+
+model VideotronSite {
+  id                 String             @id @default(uuid())
+  name               String
+  location           String
+  latitude           Float
+  longitude          Float
+  status             SiteStatus         @default(NORMAL)
+  cctvUrl            String?            // URL RTSP CCTV untuk MediaMTX
+  rustdeskId         String?            // ID RustDesk untuk One-Click Remote Action
+  lastPingAt         DateTime?
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationNotes  String?            @db.Text
+  verifiedById       String?
+  verifiedBy         User?              @relation("VerifiedSites", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt         DateTime?
+  tickets            Ticket[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+}
+
+enum TicketType {
+  NOC_INTERNAL   // Gangguan titik videotron internal
+  CLIENT_SERVICE // Tiket otomatis dari ServiceOrder yang di-ACC Admin
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+model Ticket {
+  id               String          @id @default(uuid())
+  title            String
+  description      String          @db.Text
+  type             TicketType      @default(NOC_INTERNAL)
+  status           TicketStatus    @default(OPEN)
+  problemPhotoUrl  String?         // WAJIB diisi saat memulai/membuka progres (IN_PROGRESS)
+  resolvedPhotoUrl String?         // WAJIB diisi saat menutup tiket (RESOLVED)
+  siteId           String?
+  site             VideotronSite?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  serviceOrderId   String?         @unique
+  serviceOrder     ServiceOrder?   @relation(fields: [serviceOrderId], references: [id], onDelete: SetNull)
+  picId            String?
+  pic              User?           @relation("PicTickets", fields: [picId], references: [id], onDelete: SetNull)
+  branch             Branch             @default(BANDUNG)
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationNotes  String?            @db.Text
+  verifiedById       String?
+  verifiedBy         User?              @relation("VerifiedTickets", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt         DateTime?
+  stockMovements     StockMovement[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+}
