@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -303,8 +304,49 @@ export class AuthService {
     };
   }
 
+  private async assertNoDifferentActiveBrowserSession(
+    activeAccessToken: string | undefined,
+    targetUserId: string,
+  ): Promise<void> {
+    if (!activeAccessToken?.trim()) return;
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(
+        activeAccessToken.trim(),
+        { secret: this.getAccessSecret() },
+      );
+    } catch {
+      return;
+    }
+    if (!payload?.sub || (payload.type && payload.type !== 'access')) {
+      return;
+    }
+    if (payload.sub === targetUserId) {
+      return;
+    }
+    const refreshKey = payload.sid
+      ? `auth:refresh:${payload.sub}:${payload.sid}`
+      : `auth:refresh:${payload.sub}`;
+    const [activeRefresh, existingUser] = await Promise.all([
+      this.redisService.get(refreshKey),
+      this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true },
+      }),
+    ]);
+    if (activeRefresh && existingUser) {
+      throw new ConflictException(
+        'Masih ada sesi akun lain yang aktif di browser ini. Silakan logout dari sesi sebelumnya terlebih dahulu sebelum masuk ke akun lain.',
+      );
+    }
+  }
+
   // Tahap 1 Login: Validasi kredensial + progressive lockout -> kirim OTP Email wajib untuk seluruh role
-  async login(dto: LoginDto, clientIp = 'unknown') {
+  async login(
+    dto: LoginDto,
+    clientIp = 'unknown',
+    activeAccessToken?: string,
+  ) {
     const normalizedInput = dto.username.trim();
     const unknownKey = `auth:fail:unknown:${clientIp}:${normalizedInput.toLowerCase()}`;
 
@@ -340,6 +382,11 @@ export class AuthService {
         'Username atau password salah.',
       );
     }
+
+    await this.assertNoDifferentActiveBrowserSession(
+      activeAccessToken,
+      user.id,
+    );
 
     // Kredensial tahap 1 valid -> wajib lanjut verifikasi 2FA Email OTP (seluruh pengguna ADMIN, GUDANG, PIC)
     const challengeId = randomUUID();
@@ -398,7 +445,10 @@ export class AuthService {
   }
 
   // Tahap 2 Login: Verifikasi 6-digit Email OTP + proteksi brute-force progresif
-  async verifyTwoFactor(dto: VerifyTwoFactorDto) {
+  async verifyTwoFactor(
+    dto: VerifyTwoFactorDto,
+    activeAccessToken?: string,
+  ) {
     let payload: TwoFactorTempPayload;
     try {
       payload = await this.jwtService.verifyAsync<TwoFactorTempPayload>(
@@ -696,6 +746,7 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException('Pengguna tidak ditemukan.');
     }
+
     return user;
   }
 
@@ -870,7 +921,10 @@ export class AuthController {
         ?.trim() ??
       req.ip ??
       'unknown';
-    return this.authService.login(dto, clientIp);
+    const activeAccessToken = req.cookies?.[ACCESS_TOKEN_COOKIE_NAME] as
+      | string
+      | undefined;
+    return this.authService.login(dto, clientIp, activeAccessToken);
   }
 
   @Public()
@@ -879,9 +933,16 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async verifyTwoFactor(
     @Body() dto: VerifyTwoFactorDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const session = await this.authService.verifyTwoFactor(dto);
+    const activeAccessToken = req.cookies?.[ACCESS_TOKEN_COOKIE_NAME] as
+      | string
+      | undefined;
+    const session = await this.authService.verifyTwoFactor(
+      dto,
+      activeAccessToken,
+    );
     this.setAuthCookies(
       res,
       session.sid,
