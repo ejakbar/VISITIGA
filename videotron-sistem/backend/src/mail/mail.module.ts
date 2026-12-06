@@ -102,8 +102,8 @@ export class MailService {
 
     this.fromAddress =
       user && isPlaceholderFrom
-        ? `VISITIGA MEDIA Security <${user}>`
-        : configuredFrom || 'VISITIGA MEDIA Security <no-reply@visitigamedia.com>';
+        ? `Portal Visi Tiga Media <${user}>`
+        : configuredFrom || 'Portal Visi Tiga Media <no-reply@visitigamedia.com>';
 
     if (host && user && pass) {
       this.isSmtpConfigured = true;
@@ -263,26 +263,38 @@ export class MailService {
     otpCode: string;
     expiresInMinutes: number;
   }): Promise<void> {
-    const subject = `[VISITIGA MEDIA] Kode Verifikasi Login 2FA: ${params.otpCode}`;
+    const timeLabel = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+    const subject = `Konfirmasi Masuk Portal Visi Tiga Media (${timeLabel} WIB)`;
     const text = [
       `Halo ${params.userName},`,
       '',
-      `Kode OTP Two-Factor Authentication (2FA) Anda untuk masuk ke Sistem VISITIGA MEDIA adalah: ${params.otpCode}`,
-      `Kode ini berlaku selama ${params.expiresInMinutes} menit dan hanya dapat digunakan satu kali.`,
+      'Permintaan akses masuk ke Portal Operasional PT Visi Tiga Media telah diterima untuk akun Anda.',
       '',
-      'Jika Anda tidak merasa melakukan percobaan login, segera hubungi Super Administrator untuk mengamankan akun Anda.',
+      `Kode konfirmasi satu kali (berlaku ${params.expiresInMinutes} menit): ${params.otpCode}`,
+      '',
+      'Masukkan 6 digit angka di atas pada halaman verifikasi login yang sedang Anda buka.',
+      'Jika Anda tidak meminta akses ini, abaikan pesan ini dan segera hubungi Super Administrator.',
+      '',
+      'Salam,',
+      'Tim Operasional PT Visi Tiga Media',
     ].join('\n');
 
     const safeUserName = escapeHtml(params.userName);
     const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-        <h2 style="margin-top: 0; color: #111827;">VISITIGA MEDIA — Verifikasi Keamanan 2FA</h2>
-        <p style="color: #374151;">Halo <strong>${safeUserName}</strong>,</p>
-        <p style="color: #374151;">Gunakan kode OTP 6 digit berikut untuk menyelesaikan proses login Anda:</p>
-        <div style="margin: 20px 0; padding: 16px; background: #eff6ff; border: 1px dashed #2563eb; border-radius: 8px; text-align: center;">
-          <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #1d4ed8;">${params.otpCode}</span>
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #1f2937; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; line-height: 1.6;">
+        <p style="margin: 0 0 12px 0; font-size: 16px; font-weight: 700; color: #111827;">Portal Operasional PT Visi Tiga Media</p>
+        <p style="margin: 0 0 14px 0; font-size: 14px;">Halo <strong>${safeUserName}</strong>,</p>
+        <p style="margin: 0 0 16px 0; font-size: 14px;">Kami menerima permintaan masuk ke akun portal Anda pada pukul ${escapeHtml(timeLabel)} WIB. Silakan masukkan 6 digit angka konfirmasi berikut pada halaman verifikasi yang sedang aktif:</p>
+        <div style="margin: 18px 0; padding: 14px 18px; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; text-align: center;">
+          <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 24px; font-weight: 700; letter-spacing: 5px; color: #0f172a;">${params.otpCode}</span>
         </div>
-        <p style="font-size: 13px; color: #6b7280;">Kode berlaku selama <strong>${params.expiresInMinutes} menit</strong> dan bersifat rahasia (sekali pakai).</p>
+        <p style="margin: 0 0 12px 0; font-size: 13px; color: #4b5563;">Kode ini hanya dapat digunakan satu kali dan berlaku selama <strong>${params.expiresInMinutes} menit</strong>.</p>
+        <p style="margin: 0; font-size: 12px; color: #6b7280; border-top: 1px solid #f1f5f9; padding-top: 12px;">Jika Anda tidak merasa melakukan permintaan login ini, abaikan pesan ini dan informasikan ke Super Administrator. Email ini dikirim otomatis oleh sistem internal PT Visi Tiga Media.</p>
       </div>
     `;
 
