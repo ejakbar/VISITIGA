@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -51,6 +51,7 @@ import {
   type PortfolioProjectDto,
 } from "@/lib/api";
 import {
+  PortalApiError,
   createCmsPortfolio,
   deleteCmsPortfolio,
   fetchCmsPortfolios,
@@ -364,15 +365,31 @@ function CmsWorkspaceContent() {
       ? NAV_TO_SECTION_KEY[activeNav].key
       : "HERO";
 
+  const currentSectionKeyRef = useRef(currentSectionKey);
+  currentSectionKeyRef.current = currentSectionKey;
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [secList, portList] = await Promise.all([
-        fetchCmsSections(),
-        fetchCmsPortfolios(),
-      ]);
+      const fetchPair = () =>
+        Promise.all([fetchCmsSections(), fetchCmsPortfolios()]);
+
+      let secList: LandingSectionDto[];
+      let portList: PortfolioProjectDto[];
+      try {
+        [secList, portList] = await fetchPair();
+      } catch (firstErr) {
+        if (firstErr instanceof PortalApiError && firstErr.statusCode >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          [secList, portList] = await fetchPair();
+        } else {
+          throw firstErr;
+        }
+      }
+
       setSections(secList);
       setPortfolios(portList);
+      setError(null);
 
       const byKey = (k: string) => secList.find((s) => s.sectionKey === k);
 
@@ -435,15 +452,21 @@ function CmsWorkspaceContent() {
       );
       setFaqs(safeParseJson<FaqItem[]>(byKey("FAQ_ITEMS")?.body, []));
 
-      const activeSec = byKey(currentSectionKey);
+      const activeSec = byKey(currentSectionKeyRef.current);
       setSecTitle(activeSec?.title ?? "");
       setSecSubtitle(activeSec?.subtitle ?? "1");
       setSecBody(activeSec?.body ?? "");
       setSecMediaUrl(activeSec?.mediaUrl ?? "");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat data CMS dari server. Silakan segarkan halaman.",
+      );
     } finally {
       setLoading(false);
     }
-  }, [currentSectionKey]);
+  }, []);
 
   useEffect(() => {
     void loadData();
@@ -2930,15 +2953,23 @@ function CmsWorkspaceContent() {
                                   : "Tampilkan di Beranda"
                               }
                               onClick={async () => {
-                                await updateCmsPortfolio(p.id, {
-                                  isFeatured: !p.isFeatured,
-                                });
-                                setFeedback(
-                                  !p.isFeatured
-                                    ? `"${p.title}" ditampilkan di unggulan beranda.`
-                                    : `"${p.title}" dilepas dari unggulan beranda.`,
-                                );
-                                await loadData();
+                                try {
+                                  await updateCmsPortfolio(p.id, {
+                                    isFeatured: !p.isFeatured,
+                                  });
+                                  setFeedback(
+                                    !p.isFeatured
+                                      ? `"${p.title}" ditampilkan di unggulan beranda.`
+                                      : `"${p.title}" dilepas dari unggulan beranda.`,
+                                  );
+                                  await loadData();
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Gagal mengubah status unggulan portofolio.",
+                                  );
+                                }
                               }}
                               className={`cursor-pointer rounded p-1 transition ${
                                 p.isFeatured
@@ -2969,12 +3000,20 @@ function CmsWorkspaceContent() {
                                 ) {
                                   return;
                                 }
-                                await deleteCmsPortfolio(p.id);
-                                if (editingPortId === p.id) {
-                                  resetPortfolioForm();
+                                try {
+                                  await deleteCmsPortfolio(p.id);
+                                  if (editingPortId === p.id) {
+                                    resetPortfolioForm();
+                                  }
+                                  setFeedback("Proyek portofolio dihapus.");
+                                  await loadData();
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Gagal menghapus proyek portofolio.",
+                                  );
                                 }
-                                setFeedback("Proyek portofolio dihapus.");
-                                await loadData();
                               }}
                               className="cursor-pointer rounded p-1 text-red-600 hover:bg-red-50"
                             >
