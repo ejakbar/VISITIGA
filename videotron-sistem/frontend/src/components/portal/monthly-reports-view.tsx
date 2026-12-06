@@ -256,6 +256,7 @@ export function MonthlyReportsView() {
           <VisitigaButton
             type="button"
             size="sm"
+            className="h-9 gap-1.5 rounded-xl px-3.5 py-0"
             disabled={downloading !== null || loading}
             onClick={() => void handleDownload("pdf")}
           >
