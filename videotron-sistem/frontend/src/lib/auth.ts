@@ -51,6 +51,8 @@ export interface AuthUser {
 
 export interface StoredAuthSession {
   user: AuthUser;
+  accessToken: string;
+  refreshToken?: string;
 }
 
 export interface LoginStepOneResponse {
@@ -76,6 +78,8 @@ export interface ResendOtpResponse {
 }
 
 export interface VerifyTwoFactorResponse {
+  accessToken: string;
+  refreshToken?: string;
   tokenType: string;
   expiresIn: string;
   user: AuthUser;
@@ -110,10 +114,17 @@ export const SESSION_STORAGE_KEY = "visitiga_internal_session";
 
 export function getStoredSession(): StoredAuthSession | null {
   if (typeof window === "undefined") return null;
-  const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+  // Bersihkan sisa sesi lama di localStorage agar sesi tidak pernah dibagi antar tab
+  window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as StoredAuthSession;
+    const parsed = JSON.parse(raw) as Partial<StoredAuthSession>;
+    if (!parsed?.user || !parsed?.accessToken) {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed as StoredAuthSession;
   } catch {
     return null;
   }
@@ -121,12 +132,14 @@ export function getStoredSession(): StoredAuthSession | null {
 
 export function saveStoredSession(session: StoredAuthSession): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
 }
 
 export function clearStoredSession(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
 }
 
 async function parseAuthResponse<T>(res: Response): Promise<T> {
@@ -166,7 +179,7 @@ export async function requestLoginStepOne(payload: {
 }): Promise<LoginStepOneResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
-    credentials: "include",
+    credentials: "omit",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -179,13 +192,15 @@ export async function requestVerifyEmailOtp(payload: {
 }): Promise<VerifyTwoFactorResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/2fa/verify`, {
     method: "POST",
-    credentials: "include",
+    credentials: "omit",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   const verified = await parseAuthResponse<VerifyTwoFactorResponse>(res);
   saveStoredSession({
     user: verified.user,
+    accessToken: verified.accessToken,
+    refreshToken: verified.refreshToken,
   });
   return verified;
 }
@@ -195,7 +210,7 @@ export async function requestResendEmailOtp(payload: {
 }): Promise<ResendOtpResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/2fa/resend`, {
     method: "POST",
-    credentials: "include",
+    credentials: "omit",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -208,12 +223,18 @@ export async function refreshStoredSession(): Promise<StoredAuthSession | null> 
   if (activeRefreshPromise) return activeRefreshPromise;
 
   activeRefreshPromise = (async () => {
+    const current = getStoredSession();
+    if (!current?.refreshToken) {
+      clearStoredSession();
+      return null;
+    }
+
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: "POST",
-        credentials: "include",
+        credentials: "omit",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
       });
 
       if (!res.ok) {
@@ -224,6 +245,8 @@ export async function refreshStoredSession(): Promise<StoredAuthSession | null> 
       const data = (await res.json()) as VerifyTwoFactorResponse;
       const nextSession: StoredAuthSession = {
         user: data.user,
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken ?? current.refreshToken,
       };
       saveStoredSession(nextSession);
       return nextSession;
@@ -241,26 +264,45 @@ export async function authenticatedFetch(
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
+  const session = getStoredSession();
+  if (!session?.accessToken) {
+    return new Response(
+      JSON.stringify({ message: "Sesi tab tidak ditemukan. Silakan login." }),
+      {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  }
+
   const url = path.startsWith("http")
     ? path
     : `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 
+  const firstHeaders = new Headers(init.headers);
+  firstHeaders.set("Authorization", `Bearer ${session.accessToken}`);
+
   const firstRes = await fetch(url, {
     ...init,
-    credentials: "include",
+    headers: firstHeaders,
+    credentials: "omit",
   });
   if (firstRes.status !== 401) {
     return firstRes;
   }
 
   const refreshed = await refreshStoredSession();
-  if (!refreshed) {
+  if (!refreshed?.accessToken) {
     return firstRes;
   }
 
+  const retryHeaders = new Headers(init.headers);
+  retryHeaders.set("Authorization", `Bearer ${refreshed.accessToken}`);
+
   return fetch(url, {
     ...init,
-    credentials: "include",
+    headers: retryHeaders,
+    credentials: "omit",
   });
 }
 
@@ -268,16 +310,25 @@ export async function fetchAuthenticatedProfile(): Promise<AuthUser | null> {
   const res = await authenticatedFetch("/auth/me", { cache: "no-store" });
   if (!res.ok) return null;
   const user = (await res.json()) as AuthUser;
-  saveStoredSession({ user });
+  const current = getStoredSession();
+  if (current?.accessToken) {
+    saveStoredSession({ ...current, user });
+  }
   return user;
 }
 
 export async function logoutAuthenticatedSession(): Promise<void> {
+  const session = getStoredSession();
   try {
-    await fetch(`${API_BASE_URL}/auth/logout`, {
-      method: "POST",
-      credentials: "include",
-    });
+    if (session?.accessToken) {
+      await fetch(`${API_BASE_URL}/auth/logout`, {
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+      });
+    }
   } catch {
     // Abaikan kendala jaringan saat pembersihan sesi lokal
   } finally {

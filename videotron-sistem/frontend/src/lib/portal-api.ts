@@ -86,6 +86,10 @@ export function fetchPortalUsers() {
   return portalJson<PortalUserDto[]>("/users");
 }
 
+export function fetchPortalUserById(id: string) {
+  return portalJson<PortalUserDto>(`/users/${id}`);
+}
+
 export function fetchPicOptions() {
   return portalJson<PicOptionDto[]>("/users/pics");
 }

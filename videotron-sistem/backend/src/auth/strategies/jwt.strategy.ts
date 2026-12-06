@@ -13,6 +13,7 @@ export interface JwtPayload {
   sub: string;
   username: string;
   role: string;
+  sid?: string;
   type?: 'access' | 'refresh';
 }
 
@@ -24,10 +25,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
         (req: Request) =>
           (req?.cookies?.[ACCESS_TOKEN_COOKIE_NAME] as string | undefined) ??
           null,
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
       ]),
       ignoreExpiration: false,
       secretOrKey:

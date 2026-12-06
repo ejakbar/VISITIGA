@@ -1,96 +1,55 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  AtSign,
   CheckCircle2,
   Eye,
   EyeOff,
   Globe,
   KeyRound,
   Lock,
-  Mail,
   MapPin,
   Monitor,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Shield,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   Unlock,
-  User,
-  UserPlus,
   Users,
   Warehouse,
   X,
 } from "lucide-react";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
+import { ROLE_BADGE_MAP } from "@/components/portal/user-form-view";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { KebabMenu } from "@/components/ui/kebab-menu";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
 import { type Branch, type UserRole } from "@/lib/auth";
 import {
   changePortalUserPassword,
-  createPortalUser,
   deletePortalUser,
   fetchPortalUsers,
   unlockPortalUser,
-  updatePortalUser,
   type PortalUserDto,
 } from "@/lib/portal-api";
-
-const ROLE_BADGE_MAP: Record<
-  UserRole,
-  {
-    label: string;
-    desc: string;
-    badgeClass: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }
-> = {
-  SUPER_ADMIN: {
-    label: "SUPER_ADMIN",
-    desc: "Akses penuh seluruh modul & manajemen pengguna",
-    badgeClass: "bg-slate-900 text-white",
-    icon: ShieldCheck,
-  },
-  ADMIN: {
-    label: "ADMIN",
-    desc: "Hanya mengelola Company Profile CMS & Layanan Servis",
-    badgeClass: "bg-blue-50 text-blue-700 ring-1 ring-blue-200/70",
-    icon: Globe,
-  },
-  GUDANG: {
-    label: "GUDANG",
-    desc: "Mengelola master SKU, mutasi stok, opname & laporan",
-    badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70",
-    icon: Warehouse,
-  },
-  PIC: {
-    label: "PIC",
-    desc: "Pemantauan NOC, CCTV, RustDesk & tiket lapangan",
-    badgeClass: "bg-[#fff4ef] text-[#f25f22] ring-1 ring-orange-200/70",
-    icon: Monitor,
-  },
-};
 
 const PAGE_SIZE = 10;
 
 function UsersManagementContent() {
+  const router = useRouter();
   const { lastEvent, branchOptions, getBranchLabel } = usePortalContext();
   const [users, setUsers] = useState<PortalUserDto[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | "ALL">("ALL");
   const [branchFilter, setBranchFilter] = useState<Branch | "ALL">("ALL");
   const [page, setPage] = useState(1);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<PortalUserDto | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<PortalUserDto | null>(null);
   const [newUserPassword, setNewUserPassword] = useState("");
   const [confirmUserPassword, setConfirmUserPassword] = useState("");
@@ -98,32 +57,33 @@ function UsersManagementContent() {
   const [passwordModalError, setPasswordModalError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PortalUserDto | null>(null);
 
-  const [name, setName] = useState("");
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<UserRole>("PIC");
-  const [branch, setBranch] = useState<Branch>("BANDUNG");
-
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [modalError, setModalError] = useState<string | null>(null);
 
   const loadUsers = useCallback(async () => {
-    setLoading(true);
     try {
       const list = await fetchPortalUsers();
       setUsers(list);
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memuat daftar pengguna.",
+      );
     }
   }, []);
 
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const notice = new URLSearchParams(window.location.search).get("notice");
+    if (notice) {
+      setFeedback(notice);
+      window.history.replaceState({}, "", "/portal/users");
+    }
+  }, []);
 
   useEffect(() => {
     if (lastEvent) {
@@ -159,32 +119,6 @@ function UsersManagementContent() {
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE,
   );
-
-  const openCreateModal = () => {
-    setEditingUser(null);
-    setName("");
-    setUsername("");
-    setEmail("");
-    setPassword("");
-    setShowPassword(false);
-    setRole("PIC");
-    setBranch("BANDUNG");
-    setModalError(null);
-    setModalOpen(true);
-  };
-
-  const openEditModal = (u: PortalUserDto) => {
-    setEditingUser(u);
-    setName(u.name);
-    setUsername(u.username);
-    setEmail(u.email ?? "");
-    setPassword("");
-    setShowPassword(false);
-    setRole(u.role);
-    setBranch(u.branch ?? "BANDUNG");
-    setModalError(null);
-    setModalOpen(true);
-  };
 
   const openPasswordModal = (u: PortalUserDto) => {
     setPasswordTarget(u);
@@ -224,43 +158,6 @@ function UsersManagementContent() {
     } catch (err) {
       setPasswordModalError(
         err instanceof Error ? err.message : "Gagal mengubah password akun.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSubmitUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setModalError(null);
-    setError(null);
-    try {
-      if (editingUser) {
-        await updatePortalUser(editingUser.id, {
-          name: name.trim(),
-          email: email.trim() || undefined,
-          role,
-          branch,
-          ...(password.trim() ? { password } : {}),
-        });
-        setFeedback(`Akun @${editingUser.username} berhasil diperbarui.`);
-      } else {
-        await createPortalUser({
-          name: name.trim(),
-          username: username.trim(),
-          email: email.trim() || undefined,
-          password,
-          role,
-          branch,
-        });
-        setFeedback(`Akun staf @${username.trim()} berhasil dibuat.`);
-      }
-      setModalOpen(false);
-      await loadUsers();
-    } catch (err) {
-      setModalError(
-        err instanceof Error ? err.message : "Gagal menyimpan data akun.",
       );
     } finally {
       setSubmitting(false);
@@ -310,9 +207,11 @@ function UsersManagementContent() {
         </div>
 
         <div className="flex items-center gap-2">
-          <VisitigaButton type="button" size="sm" onClick={openCreateModal}>
-            <Plus className="h-3.5 w-3.5" />
-            <span>Tambah Staf</span>
+          <VisitigaButton asChild size="sm">
+            <Link href="/portal/users/new">
+              <Plus className="h-3.5 w-3.5" />
+              <span>Tambah Staf</span>
+            </Link>
           </VisitigaButton>
         </div>
       </div>
@@ -469,7 +368,8 @@ function UsersManagementContent() {
                             {
                               label: "Edit Akun",
                               icon: Pencil,
-                              onClick: () => openEditModal(u),
+                              onClick: () =>
+                                router.push(`/portal/users/${u.id}`),
                             },
                             {
                               label: "Ubah Password",
@@ -524,241 +424,6 @@ function UsersManagementContent() {
           </div>
         </div>
       </div>
-
-      {/* Add / Edit Staff Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleSubmitUser}
-            className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/[0.08]"
-          >
-            {/* Modal Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-[#e4e7ec] bg-[#fafbfd] px-6 py-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#fff4ef] text-[#f25f22]">
-                  {editingUser ? (
-                    <Pencil className="h-4 w-4" />
-                  ) : (
-                    <UserPlus className="h-4 w-4" />
-                  )}
-                </span>
-                <div>
-                  <h2 className="text-base font-extrabold text-[#141c27]">
-                    {editingUser
-                      ? `Edit Akun @${editingUser.username}`
-                      : "Tambah Akun Staf Internal"}
-                  </h2>
-                  <p className="text-[11px] text-[#555d68]">
-                    Semua akun staf dilindungi wajib 2FA Email OTP saat login.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-[#141c27]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="space-y-4 p-6">
-              {modalError && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
-                  <span>{modalError}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#141c27]">
-                  Nama Lengkap *
-                </label>
-                <div className="relative flex items-center">
-                  <User className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
-                  <input
-                    required
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Budi Santoso"
-                    className="h-9 w-full rounded-lg border border-transparent bg-[#eff4ff] pr-3 pl-9 text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#141c27]">
-                    Username *
-                  </label>
-                  <div className="relative flex items-center">
-                    <AtSign className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
-                    <input
-                      required
-                      disabled={Boolean(editingUser)}
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="Contoh: budi.noc"
-                      className="h-9 w-full rounded-lg border border-transparent bg-[#eff4ff] pr-3 pl-9 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#141c27]">
-                    Email (untuk 2FA OTP)
-                  </label>
-                  <div className="relative flex items-center">
-                    <Mail className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="nama@visitigamedia.com"
-                      className="h-9 w-full rounded-lg border border-transparent bg-[#eff4ff] pr-3 pl-9 text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#141c27]">
-                  Peran / Hak Akses (Role) *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    ["SUPER_ADMIN", "ADMIN", "GUDANG", "PIC"] as const
-                  ).map((r) => {
-                    const info = ROLE_BADGE_MAP[r];
-                    const RIcon = info.icon;
-                    const active = role === r;
-                    return (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setRole(r)}
-                        className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
-                          active
-                            ? "border-[#f25f22] bg-[#fff4ef]/60"
-                            : "border-[#e4e7ec] bg-white hover:bg-[#f8f9ff]"
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
-                            active
-                              ? "bg-[#f25f22] text-white"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          <RIcon className="h-3.5 w-3.5" />
-                        </span>
-                        <div className="min-w-0">
-                          <p
-                            className={`font-mono text-[11px] font-bold ${
-                              active ? "text-[#f25f22]" : "text-[#141c27]"
-                            }`}
-                          >
-                            {info.label}
-                          </p>
-                          <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#555d68]">
-                            {info.desc}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#141c27]">
-                  Penempatan Cabang *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {branchOptions.map((b) => {
-                    const active = branch === b.value;
-                    return (
-                      <button
-                        key={b.value}
-                        type="button"
-                        onClick={() => setBranch(b.value)}
-                        className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
-                          active
-                            ? "border-[#f25f22] bg-[#fff4ef]/70 text-[#f25f22]"
-                            : "border-[#e4e7ec] bg-white text-[#141c27] hover:bg-[#f8f9ff]"
-                        }`}
-                      >
-                        <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span>{b.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#141c27]">
-                  {editingUser
-                    ? "Password Baru (opsional)"
-                    : "Password * (min. 6 karakter)"}
-                </label>
-                <div className="relative flex items-center">
-                  <Lock className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
-                  <input
-                    required={!editingUser}
-                    type={showPassword ? "text" : "password"}
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      editingUser
-                        ? "Kosongkan jika tidak ingin mengubah password"
-                        : "Minimal 6 karakter"
-                    }
-                    className="h-9 w-full rounded-lg border border-transparent bg-[#eff4ff] pr-9 pl-9 text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2.5 cursor-pointer p-1 text-slate-400 hover:text-[#141c27]"
-                    aria-label={
-                      showPassword ? "Sembunyikan password" : "Lihat password"
-                    }
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    ) : (
-                      <Eye className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-end gap-2 border-t border-[#e4e7ec] bg-[#fafbfd] px-6 py-3.5">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="cursor-pointer rounded-xl border border-[#e4e7ec] bg-white px-4 py-2 text-xs font-semibold text-[#555d68] hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <VisitigaButton type="submit" size="sm" disabled={submitting}>
-                {submitting
-                  ? "Menyimpan..."
-                  : editingUser
-                    ? "Simpan Perubahan"
-                    : "Buat Akun Staf"}
-              </VisitigaButton>
-            </div>
-          </form>
-        </div>
-      )}
 
       {/* Change User Password Modal */}
       {passwordTarget && (

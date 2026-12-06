@@ -258,10 +258,12 @@ export class AuthService {
   private async issueTokens(
     user: AuthenticatedUser & { email?: string; avatarUrl?: string | null },
   ) {
+    const sid = randomUUID();
     const accessPayload: JwtPayload = {
       sub: user.id,
       username: user.username,
       role: user.role,
+      sid,
       type: 'access',
     };
 
@@ -269,6 +271,7 @@ export class AuthService {
       sub: user.id,
       username: user.username,
       role: user.role,
+      sid,
       type: 'refresh',
     };
 
@@ -285,7 +288,7 @@ export class AuthService {
 
     const hashedRefresh = await bcrypt.hash(refreshToken, 10);
     await this.redisService.set(
-      `auth:refresh:${user.id}`,
+      `auth:refresh:${user.id}:${sid}`,
       hashedRefresh,
       REFRESH_TTL_SECONDS,
     );
@@ -608,9 +611,10 @@ export class AuthService {
       throw new UnauthorizedException('Tipe refresh token tidak valid.');
     }
 
-    const storedHash = await this.redisService.get(
-      `auth:refresh:${payload.sub}`,
-    );
+    const redisRefreshKey = payload.sid
+      ? `auth:refresh:${payload.sub}:${payload.sid}`
+      : `auth:refresh:${payload.sub}`;
+    const storedHash = await this.redisService.get(redisRefreshKey);
     if (!storedHash) {
       throw new UnauthorizedException(
         'Sesi refresh token tidak ditemukan atau sudah logout.',
@@ -621,6 +625,8 @@ export class AuthService {
     if (!matches) {
       throw new UnauthorizedException('Refresh token telah dicabut.');
     }
+
+    await this.redisService.del(redisRefreshKey);
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
@@ -660,8 +666,12 @@ export class AuthService {
     });
   }
 
-  async logout(userId: string) {
-    await this.redisService.del(`auth:refresh:${userId}`);
+  async logout(userId: string, sid?: string) {
+    if (sid) {
+      await this.redisService.del(`auth:refresh:${userId}:${sid}`);
+    } else {
+      await this.redisService.del(`auth:refresh:${userId}`);
+    }
     return { message: 'Berhasil logout dan sesi refresh token telah dihapus.' };
   }
 
@@ -814,23 +824,6 @@ export class AuthController {
     };
   }
 
-  private setAuthCookies(
-    res: Response,
-    accessToken: string,
-    refreshToken: string,
-  ) {
-    res.cookie(
-      ACCESS_TOKEN_COOKIE_NAME,
-      accessToken,
-      this.getCookieOptions(24 * 60 * 60 * 1000),
-    );
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      this.getCookieOptions(REFRESH_TTL_SECONDS * 1000),
-    );
-  }
-
   private clearAuthCookies(res: Response) {
     const baseOpts = this.getCookieOptions();
     res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, baseOpts);
@@ -860,8 +853,11 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const session = await this.authService.verifyTwoFactor(dto);
-    this.setAuthCookies(res, session.accessToken, session.refreshToken);
+    // Hapus cookie lintas-tab lama dan kembalikan token per-tab via JSON
+    this.clearAuthCookies(res);
     return {
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
       tokenType: session.tokenType,
       expiresIn: session.expiresIn,
       user: session.user,
@@ -887,13 +883,15 @@ export class AuthController {
     const cookieToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME] as
       | string
       | undefined;
-    const token = cookieToken || dto?.refreshToken;
+    const token = dto?.refreshToken || cookieToken;
     if (!token) {
       throw new UnauthorizedException('Refresh token tidak ditemukan.');
     }
     const session = await this.authService.refresh({ refreshToken: token });
-    this.setAuthCookies(res, session.accessToken, session.refreshToken);
+    this.clearAuthCookies(res);
     return {
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
       tokenType: session.tokenType,
       expiresIn: session.expiresIn,
       user: session.user,
@@ -904,10 +902,26 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async logout(
     @CurrentUser('id') userId: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     this.clearAuthCookies(res);
-    return this.authService.logout(userId);
+    const authHeader = req.headers.authorization;
+    let sid: string | undefined;
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      try {
+        const tokenParts = authHeader.slice(7).trim().split('.');
+        if (tokenParts.length === 3) {
+          const decoded = JSON.parse(
+            Buffer.from(tokenParts[1], 'base64url').toString('utf8'),
+          ) as { sid?: string };
+          sid = decoded.sid;
+        }
+      } catch {
+        // Ignore malformed optional payload
+      }
+    }
+    return this.authService.logout(userId, sid);
   }
 
   @Get('me')

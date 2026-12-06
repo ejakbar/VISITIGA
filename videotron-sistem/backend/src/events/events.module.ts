@@ -67,9 +67,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         ? authHeader.slice(7).trim()
         : undefined;
     const token =
-      cookies[ACCESS_TOKEN_COOKIE_NAME] ??
       (client.handshake.auth?.token as string | undefined) ??
-      bearerToken;
+      bearerToken ??
+      cookies[ACCESS_TOKEN_COOKIE_NAME];
 
     if (!token) {
       this.logger.warn(`Socket ditolak (tanpa JWT): ${client.id}`);
