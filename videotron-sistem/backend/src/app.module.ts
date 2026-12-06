@@ -4,7 +4,6 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { InternalSyncController } from './internal-sync.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { MailModule } from './mail/mail.module';
@@ -46,7 +45,7 @@ import { RolesGuard } from './common/guards/roles.guard';
     NocModule,
     TicketsModule,
   ],
-  controllers: [AppController, InternalSyncController],
+  controllers: [AppController],
   providers: [
     AppService,
     {
