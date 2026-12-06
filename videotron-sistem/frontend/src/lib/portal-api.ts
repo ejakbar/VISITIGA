@@ -1,4 +1,4 @@
-import { API_BASE_URL, type LandingSectionDto, type PortfolioProjectDto, type ServiceOrderStatus } from "@/lib/api";
+import { type LandingSectionDto, type PortfolioProjectDto, type ServiceOrderStatus } from "@/lib/api";
 import { authenticatedFetch, type AuthUser, type Branch, type UserRole } from "@/lib/auth";
 
 export class PortalApiError extends Error {
@@ -768,7 +768,7 @@ export async function downloadWarehouseReportFile(
   branch?: Branch,
 ): Promise<void> {
   const branchQs = branch ? `&branch=${encodeURIComponent(branch)}` : "";
-  const endpoint = `${API_BASE_URL}/warehouse/reports/monthly/${format}?${parseMonthYearQuery(monthStr)}${branchQs}`;
+  const endpoint = `/warehouse/reports/monthly/${format}?${parseMonthYearQuery(monthStr)}${branchQs}`;
   const res = await authenticatedFetch(endpoint);
   if (!res.ok) {
     throw new PortalApiError(

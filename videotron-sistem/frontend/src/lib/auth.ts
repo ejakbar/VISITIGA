@@ -275,9 +275,10 @@ export async function authenticatedFetch(
     );
   }
 
-  const url = path.startsWith("http")
-    ? path
-    : `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+  const url =
+    path.startsWith("http") || path.startsWith(`${API_BASE_URL}/`)
+      ? path
+      : `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 
   const firstHeaders = new Headers(init.headers);
   firstHeaders.set("Authorization", `Bearer ${session.accessToken}`);
@@ -321,12 +322,8 @@ export async function logoutAuthenticatedSession(): Promise<void> {
   const session = getStoredSession();
   try {
     if (session?.accessToken) {
-      await fetch(`${API_BASE_URL}/auth/logout`, {
+      await authenticatedFetch("/auth/logout", {
         method: "POST",
-        credentials: "include",
-        headers: {
-          Authorization: `Bearer ${session.accessToken}`,
-        },
       });
     }
   } catch {

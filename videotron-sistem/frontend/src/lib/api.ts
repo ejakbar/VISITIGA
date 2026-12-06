@@ -1,5 +1,9 @@
+export const BACKEND_PUBLIC_URL = (
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"
+).replace(/\/+$/, "");
+
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+  typeof window !== "undefined" ? "/api/backend" : BACKEND_PUBLIC_URL;
 
 export interface LandingSectionDto {
   id: string;
@@ -80,12 +84,12 @@ export function resolveBackendMediaUrl(url?: string | null): string | null {
   if (!url) return null;
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   if (url.startsWith("/figma/")) return url;
-  return `${API_BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+  return `${BACKEND_PUBLIC_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
 export async function fetchPublicLandingBundle(): Promise<LandingBundleDto | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/cms/landing`, {
+    const res = await fetch(`${BACKEND_PUBLIC_URL}/cms/landing`, {
       next: { revalidate: 20, tags: ["cms-landing"] },
       signal: AbortSignal.timeout(4000),
     });

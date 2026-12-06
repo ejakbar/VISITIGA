@@ -313,7 +313,7 @@ export class AuthService {
     try {
       payload = await this.jwtService.verifyAsync<JwtPayload>(
         activeAccessToken.trim(),
-        { secret: this.getAccessSecret() },
+        { secret: this.getAccessSecret(), ignoreExpiration: true },
       );
     } catch {
       return;
