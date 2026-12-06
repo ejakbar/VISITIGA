@@ -18,6 +18,7 @@ import {
   User,
 } from "lucide-react";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
+import { SmartFillImage } from "@/components/public/optimized-media";
 import {
   AuthApiError,
   getRoleDashboardPath,
@@ -336,11 +337,12 @@ export function RoleLoginView({
       {/* LEFT HALF: Full-Height Illustration & NOC Visual Showcase */}
       <aside className="relative hidden min-h-screen flex-col        justify-center overflow-hidden bg-[#090c12] px-10 py-9 text-white lg:flex lg:w-[52%] xl:w-[55%] xl:px-14">
         {/* Subtle Background Image + Architectural Grid + Glows */}
-        <img
+        <SmartFillImage
           src="/figma/hero-slide-1.png"
           alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 mix-blend-luminosity"
+          sizes="55vw"
+          quality={60}
+          className="pointer-events-none object-cover opacity-20 mix-blend-luminosity"
         />
         <div
           aria-hidden="true"

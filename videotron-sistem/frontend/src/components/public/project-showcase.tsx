@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Reveal } from "@/components/ui/motion-reveal";
+import { SmartFillImage } from "@/components/public/optimized-media";
 import {
   PORTFOLIO_CATEGORIES,
   resolveBackendMediaUrl,
@@ -189,10 +190,11 @@ export function ProjectShowcase({
                 className="group flex flex-col overflow-hidden rounded-xl border border-[#e4e7ec]/70 bg-white shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md"
               >
                 <div className="relative h-[180px] w-full overflow-hidden bg-[#e6eefd]">
-                  <img
+                  <SmartFillImage
                     src={proj.imageUrl}
                     alt={proj.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#141c27]/40 via-transparent to-transparent" />
                   <span className="absolute bottom-2.5 left-3 rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#141c27] backdrop-blur-xs">

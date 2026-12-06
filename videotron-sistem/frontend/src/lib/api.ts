@@ -86,8 +86,8 @@ export function resolveBackendMediaUrl(url?: string | null): string | null {
 export async function fetchPublicLandingBundle(): Promise<LandingBundleDto | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/cms/landing`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(3000),
+      next: { revalidate: 20, tags: ["cms-landing"] },
+      signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) return null;
     return (await res.json()) as LandingBundleDto;

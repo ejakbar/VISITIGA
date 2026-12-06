@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Sparkles } from "lucide-react";
 import { PublicShell } from "@/components/public/public-shell";
+import { SmartFillImage } from "@/components/public/optimized-media";
 import { Reveal } from "@/components/ui/motion-reveal";
 import { fetchPublicLandingBundle, resolveBackendMediaUrl } from "@/lib/api";
 import type {
@@ -109,6 +110,8 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
     return fallback;
   }
 }
+
+export const revalidate = 20;
 
 export default async function LandingServicePage() {
   const bundle = await fetchPublicLandingBundle();
@@ -340,10 +343,11 @@ export default async function LandingServicePage() {
                     className="group block overflow-hidden rounded-2xl bg-white shadow-[0_10px_30px_-15px_rgba(15,23,42,0.10)] ring-1 ring-slate-900/[0.05] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_22px_44px_-18px_rgba(15,23,42,0.16)]"
                   >
                     <div className="relative h-[196px] w-full overflow-hidden bg-slate-100">
-                      <img
+                      <SmartFillImage
                         src={resolveBackendMediaUrl(work.imageUrl) ?? work.imageUrl}
                         alt={work.title}
-                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                        sizes="(max-width: 768px) 100vw, 33vw"
+                        className="object-cover transition-transform duration-700 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/55 via-transparent to-transparent" />
                       <span className="absolute bottom-3 left-3.5 rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#141c27] backdrop-blur-xs">

@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import helmet from 'helmet';
 import * as fs from 'fs';
 import { AppModule } from './app.module';
@@ -19,6 +20,7 @@ export function configureApp(app: NestExpressApplication) {
     }),
   );
   app.use(cookieParser());
+  app.use(compression());
 
   const allowedOrigins = process.env.FRONTEND_URL
     ? process.env.FRONTEND_URL.split(',')
@@ -33,6 +35,7 @@ export function configureApp(app: NestExpressApplication) {
 
   app.useStaticAssets(uploadsDir, {
     prefix: '/uploads/',
+    maxAge: '7d',
     setHeaders: (res) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Disposition', 'inline');

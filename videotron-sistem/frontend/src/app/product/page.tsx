@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PublicShell } from "@/components/public/public-shell";
 import { ProjectShowcase } from "@/components/public/project-showcase";
+import { SmartFillImage } from "@/components/public/optimized-media";
 import { Reveal } from "@/components/ui/motion-reveal";
 import { fetchPublicLandingBundle } from "@/lib/api";
 
@@ -49,6 +50,8 @@ const PRODUCT_CARDS = [
   },
 ] as const;
 
+export const revalidate = 20;
+
 export default async function ProductPage() {
   const bundle = await fetchPublicLandingBundle();
 
@@ -80,10 +83,11 @@ export default async function ProductPage() {
               <Reveal key={card.title} delayMs={idx * 65} className="h-full">
                 <article className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_10px_30px_-14px_rgba(15,23,42,0.08)] ring-1 ring-slate-900/[0.05] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_22px_45px_-16px_rgba(242,95,34,0.16)] hover:ring-[#f25f22]/25">
                   <div className="relative h-[172px] w-full overflow-hidden bg-[#e6eefd]">
-                    <img
+                    <SmartFillImage
                       src={card.image}
                       alt={card.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                      className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#141c27]/30 via-transparent to-transparent" />
                   </div>

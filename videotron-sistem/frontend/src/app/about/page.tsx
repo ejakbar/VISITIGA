@@ -2,6 +2,7 @@
 import { PublicShell } from "@/components/public/public-shell";
 import { Reveal } from "@/components/ui/motion-reveal";
 import { fetchPublicLandingBundle } from "@/lib/api";
+import { SmartFillImage } from "@/components/public/optimized-media";
 
 const COMPANY_VALUES = [
   {
@@ -41,6 +42,8 @@ const GALLERY_PHOTOS = [
   },
 ] as const;
 
+export const revalidate = 20;
+
 export default async function AboutUsPage() {
   const bundle = await fetchPublicLandingBundle();
   const aboutCms = bundle?.sections.find((s) => s.sectionKey === "ABOUT");
@@ -70,11 +73,12 @@ export default async function AboutUsPage() {
             direction="left"
             className="flex justify-center lg:col-span-4 lg:justify-start"
           >
-            <div className="group h-[290px] w-full max-w-[260px] overflow-hidden rounded-3xl border-4 border-[#f25f22] shadow-sm transition-shadow duration-300 hover:shadow-md">
-              <img
+            <div className="group relative h-[290px] w-full max-w-[260px] overflow-hidden rounded-3xl border-4 border-[#f25f22] shadow-sm transition-shadow duration-300 hover:shadow-md">
+              <SmartFillImage
                 src="/figma/about-director.png"
                 alt="R. Nurul Fatahillah — Direktur"
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                sizes="260px"
+                className="object-cover transition-transform duration-500 group-hover:scale-105"
               />
             </div>
           </Reveal>
@@ -190,11 +194,12 @@ export default async function AboutUsPage() {
           {GALLERY_PHOTOS.map((photo, idx) => (
             <Reveal key={photo.caption} delayMs={idx * 90}>
               <figure className="group space-y-2">
-                <div className="h-[180px] w-full overflow-hidden rounded-lg bg-[#e6eefd] shadow-2xs transition-shadow duration-300 group-hover:shadow-md">
-                  <img
+                <div className="relative h-[180px] w-full overflow-hidden rounded-lg bg-[#e6eefd] shadow-2xs transition-shadow duration-300 group-hover:shadow-md">
+                  <SmartFillImage
                     src={photo.src}
                     alt={photo.caption}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                 </div>
                 <figcaption className="text-xs font-medium text-[#62666c] transition-colors group-hover:text-[#101216]">

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Injectable,
   Logger,
   Module,
@@ -209,11 +210,33 @@ export class UpdatePortfolioProjectDto extends PartialType(
 @Injectable()
 export class CmsService implements OnModuleInit {
   private readonly logger = new Logger(CmsService.name);
+  private landingBundleCache: {
+    data: { sections: unknown[]; portfolios: unknown[] };
+    expiresAt: number;
+  } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventsGateway: EventsGateway,
   ) {}
+
+  private invalidateLandingCache() {
+    this.landingBundleCache = null;
+  }
+
+  async getPublicLandingBundle() {
+    const now = Date.now();
+    if (this.landingBundleCache && now < this.landingBundleCache.expiresAt) {
+      return this.landingBundleCache.data;
+    }
+    const [sections, portfolios] = await Promise.all([
+      this.findAllSections(),
+      this.findAllPortfolios(),
+    ]);
+    const data = { sections, portfolios };
+    this.landingBundleCache = { data, expiresAt: now + 15_000 };
+    return data;
+  }
 
   async onModuleInit() {
     try {
@@ -270,6 +293,7 @@ export class CmsService implements OnModuleInit {
         mediaUrl: dto.mediaUrl ?? null,
       },
     });
+    this.invalidateLandingCache();
     this.eventsGateway.emitDataChanged({
       entity: 'cms',
       action: 'upsertSection',
@@ -298,6 +322,7 @@ export class CmsService implements OnModuleInit {
         ...(dto.mediaUrl !== undefined ? { mediaUrl: dto.mediaUrl } : {}),
       },
     });
+    this.invalidateLandingCache();
     this.eventsGateway.emitDataChanged({
       entity: 'cms',
       action: 'updateSection',
@@ -314,6 +339,7 @@ export class CmsService implements OnModuleInit {
       throw new NotFoundException(`Section CMS ID "${id}" tidak ditemukan.`);
     }
     const deleted = await this.prisma.landingContent.delete({ where: { id } });
+    this.invalidateLandingCache();
     this.eventsGateway.emitDataChanged({
       entity: 'cms',
       action: 'removeSection',
@@ -360,6 +386,7 @@ export class CmsService implements OnModuleInit {
         completedAt: dto.completedAt ? new Date(dto.completedAt) : null,
       },
     });
+    this.invalidateLandingCache();
     this.eventsGateway.emitDataChanged({
       entity: 'cms',
       action: 'createPortfolio',
@@ -404,6 +431,7 @@ export class CmsService implements OnModuleInit {
           : {}),
       },
     });
+    this.invalidateLandingCache();
     this.eventsGateway.emitDataChanged({
       entity: 'cms',
       action: 'updatePortfolio',
@@ -415,6 +443,7 @@ export class CmsService implements OnModuleInit {
   async removePortfolio(id: string) {
     await this.findPortfolioById(id);
     const deleted = await this.prisma.portfolioProject.delete({ where: { id } });
+    this.invalidateLandingCache();
     this.eventsGateway.emitDataChanged({
       entity: 'cms',
       action: 'removePortfolio',
@@ -430,12 +459,12 @@ export class CmsController {
 
   @Public()
   @Get('landing')
-  async getPublicLandingBundle() {
-    const [sections, portfolios] = await Promise.all([
-      this.cmsService.findAllSections(),
-      this.cmsService.findAllPortfolios(),
-    ]);
-    return { sections, portfolios };
+  @Header(
+    'Cache-Control',
+    'public, max-age=0, s-maxage=15, stale-while-revalidate=60',
+  )
+  getPublicLandingBundle() {
+    return this.cmsService.getPublicLandingBundle();
   }
 
   @Public()

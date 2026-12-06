@@ -791,24 +791,31 @@ export function fetchCmsSections() {
   return portalJson<LandingSectionDto[]>("/cms/sections");
 }
 
-export function upsertCmsSection(payload: {
+function triggerPublicLandingRevalidate() {
+  if (typeof window === "undefined") return;
+  void fetch("/api/revalidate", { method: "POST" }).catch(() => undefined);
+}
+
+export async function upsertCmsSection(payload: {
   sectionKey: string;
   title: string;
   subtitle?: string;
   body?: string;
   mediaUrl?: string;
 }) {
-  return portalJson<LandingSectionDto>("/cms/sections", {
+  const result = await portalJson<LandingSectionDto>("/cms/sections", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+  triggerPublicLandingRevalidate();
+  return result;
 }
 
 export function fetchCmsPortfolios() {
   return portalJson<PortfolioProjectDto[]>("/cms/portfolios");
 }
 
-export function createCmsPortfolio(payload: {
+export async function createCmsPortfolio(payload: {
   title: string;
   category?: string;
   sectorLabel?: string;
@@ -821,13 +828,15 @@ export function createCmsPortfolio(payload: {
   displayOrder?: number;
   completedAt?: string;
 }) {
-  return portalJson<PortfolioProjectDto>("/cms/portfolios", {
+  const result = await portalJson<PortfolioProjectDto>("/cms/portfolios", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+  triggerPublicLandingRevalidate();
+  return result;
 }
 
-export function updateCmsPortfolio(
+export async function updateCmsPortfolio(
   id: string,
   payload: Partial<{
     title: string;
@@ -843,16 +852,20 @@ export function updateCmsPortfolio(
     completedAt: string;
   }>,
 ) {
-  return portalJson<PortfolioProjectDto>(`/cms/portfolios/${id}`, {
+  const result = await portalJson<PortfolioProjectDto>(`/cms/portfolios/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+  triggerPublicLandingRevalidate();
+  return result;
 }
 
-export function deleteCmsPortfolio(id: string) {
-  return portalJson<{ deleted?: boolean }>(`/cms/portfolios/${id}`, {
+export async function deleteCmsPortfolio(id: string) {
+  const result = await portalJson<{ deleted?: boolean }>(`/cms/portfolios/${id}`, {
     method: "DELETE",
   });
+  triggerPublicLandingRevalidate();
+  return result;
 }
 
 // ==========================================

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
+import { SmartFillImage } from "@/components/public/optimized-media";
 
 export interface HeroSlide {
   image: string;
@@ -74,6 +75,11 @@ export function HeroCarousel({
       ? activeCmsSlides
       : DEFAULT_HERO_SLIDES;
   const [activeIndex, setActiveIndex] = useState(0);
+  const [hasHydrated, setHasHydrated] = useState(false);
+
+  useEffect(() => {
+    setHasHydrated(true);
+  }, []);
 
   const autoplay = carouselConfig?.autoplay !== false;
   const intervalMs = Math.max(
@@ -104,7 +110,12 @@ export function HeroCarousel({
   return (
     <section className="group/hero relative h-[510px] w-full overflow-hidden bg-[#0f172a] sm:h-[555px] lg:h-[600px]">
       {slides.map((slide, idx) => {
-        const isActive = idx === activeIndex % slides.length;
+        const currentIdx = activeIndex % slides.length;
+        const isActive = idx === currentIdx;
+        const nextIdx = (currentIdx + 1) % slides.length;
+        // Tunda render slide selain slide utama hingga setelah hidrasi agar tidak membebani LCP
+        if (!hasHydrated && !isActive) return null;
+        const shouldEagerPrewarm = isActive || (hasHydrated && idx === nextIdx);
         return (
           <div
             key={`${slide.image}-${idx}`}
@@ -112,13 +123,18 @@ export function HeroCarousel({
               isActive ? "opacity-100" : "pointer-events-none opacity-0"
             }`}
           >
-            <img
-              src={slide.image}
-              alt={`${slide.headlineTop} ${slide.headlineBottom}`}
-              className={`h-full w-full object-cover ${
-                isActive && useKenBurns ? "animate-ken-burns" : ""
-              }`}
-            />
+            {(shouldEagerPrewarm || isActive) && (
+              <SmartFillImage
+                src={slide.image}
+                alt={`${slide.headlineTop} ${slide.headlineBottom}`}
+                sizes="100vw"
+                priority={idx === 0}
+                quality={80}
+                className={`object-cover ${
+                  isActive && useKenBurns ? "animate-ken-burns" : ""
+                }`}
+              />
+            )}
             {/* Soft top, left, and bottom directional vignettes for transparent topbar & hero legibility */}
             <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-[#080d18]/65 via-[#080d18]/25 to-transparent" />
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,19,34,0.55)_0%,rgba(12,19,34,0.35)_55%,rgba(12,19,34,0.2)_100%)]" />
