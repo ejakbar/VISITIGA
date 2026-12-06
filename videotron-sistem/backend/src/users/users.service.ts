@@ -3,12 +3,18 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { Branch, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.module';
 import { EventsGateway } from '../events/events.module';
+import {
+  BranchesService,
+  DEFAULT_BRANCH_CODE,
+  normalizeBranchCode,
+} from '../branches/branches.module';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
@@ -34,6 +40,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
     private readonly eventsGateway: EventsGateway,
+    @Optional() private readonly branchesService?: BranchesService,
   ) {}
 
   async create(createUserDto: CreateUserDto) {
@@ -55,6 +62,13 @@ export class UsersService {
 
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
 
+    let branchCode = DEFAULT_BRANCH_CODE;
+    if (createUserDto.branch) {
+      branchCode = this.branchesService
+        ? await this.branchesService.assertValidBranchCode(createUserDto.branch)
+        : normalizeBranchCode(createUserDto.branch);
+    }
+
     const created = await this.prisma.user.create({
       data: {
         name: createUserDto.name.trim(),
@@ -62,7 +76,7 @@ export class UsersService {
         email: normalizedEmail,
         password: hashedPassword,
         role: createUserDto.role ?? Role.PIC,
-        branch: createUserDto.branch ?? Branch.BANDUNG,
+        branch: branchCode,
         twoFactorEnabled: true, // Wajib 2FA untuk seluruh pengguna internal
       },
       select: USER_SAFE_SELECT,
@@ -75,18 +89,21 @@ export class UsersService {
     return created;
   }
 
-  findAll(role?: Role, branch?: Branch) {
+  findAll(role?: Role, branch?: string) {
+    const normalizedBranch = branch?.trim()
+      ? normalizeBranchCode(branch) || undefined
+      : undefined;
     return this.prisma.user.findMany({
       where: {
         ...(role ? { role } : {}),
-        ...(branch ? { branch } : {}),
+        ...(normalizedBranch ? { branch: normalizedBranch } : {}),
       },
       select: USER_SAFE_SELECT,
       orderBy: { createdAt: 'asc' },
     });
   }
 
-  findAllPics(branch?: Branch) {
+  findAllPics(branch?: string) {
     return this.findAll(Role.PIC, branch);
   }
 
@@ -140,7 +157,11 @@ export class UsersService {
     if (updateUserDto.email !== undefined)
       data.email = updateUserDto.email.trim().toLowerCase();
     if (updateUserDto.role !== undefined) data.role = updateUserDto.role;
-    if (updateUserDto.branch !== undefined) data.branch = updateUserDto.branch;
+    if (updateUserDto.branch !== undefined) {
+      data.branch = this.branchesService
+        ? await this.branchesService.assertValidBranchCode(updateUserDto.branch)
+        : normalizeBranchCode(updateUserDto.branch);
+    }
     if (updateUserDto.password !== undefined) {
       if (updateUserDto.password.trim().length < 6) {
         throw new BadRequestException(

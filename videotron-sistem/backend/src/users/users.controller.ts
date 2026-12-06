@@ -9,7 +9,8 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Branch, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
+import { normalizeBranchCode } from '../branches/branches.module';
 import {
   CurrentUser,
   type AuthenticatedUser,
@@ -31,19 +32,19 @@ export class UsersController {
 
   @Get()
   @Roles(Role.SUPER_ADMIN)
-  findAll(@Query('role') role?: Role, @Query('branch') branch?: Branch) {
+  findAll(@Query('role') role?: Role, @Query('branch') branch?: string) {
     const validRole =
       role && Object.values(Role).includes(role) ? role : undefined;
     const validBranch =
-      branch && Object.values(Branch).includes(branch) ? branch : undefined;
+      branch?.trim() ? normalizeBranchCode(branch) || undefined : undefined;
     return this.usersService.findAll(validRole, validBranch);
   }
 
   @Get('pics')
   @Roles(Role.ADMIN, Role.PIC)
-  findAllPics(@Query('branch') branch?: Branch) {
+  findAllPics(@Query('branch') branch?: string) {
     const validBranch =
-      branch && Object.values(Branch).includes(branch) ? branch : undefined;
+      branch?.trim() ? normalizeBranchCode(branch) || undefined : undefined;
     return this.usersService.findAllPics(validBranch);
   }
 

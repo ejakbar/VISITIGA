@@ -9,6 +9,7 @@ import {
   Injectable,
   Module,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -17,7 +18,6 @@ import {
 } from '@nestjs/common';
 import { PartialType } from '@nestjs/mapped-types';
 import {
-  Branch,
   InventoryItem,
   ItemCategory,
   MovementType,
@@ -43,6 +43,11 @@ import PDFDocument from 'pdfkit';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.module';
+import {
+  BranchesService,
+  DEFAULT_BRANCH_CODE,
+  normalizeBranchCode,
+} from '../branches/branches.module';
 import { Roles } from '../common/decorators/roles.decorator';
 import {
   CurrentUser,
@@ -103,10 +108,8 @@ export class CreateInventoryItemDto {
   sku: string;
 
   @IsOptional()
-  @IsEnum(Branch, {
-    message: 'Cabang harus salah satu dari BANDUNG, JAKARTA, YOGYAKARTA, atau SURABAYA.',
-  })
-  branch?: Branch;
+  @IsString({ message: 'Kode cabang harus berupa teks.' })
+  branch?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Nama barang inventaris wajib diisi.' })
@@ -191,6 +194,7 @@ export class WarehouseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventsGateway: EventsGateway,
+    @Optional() private readonly branchesService?: BranchesService,
   ) {}
 
   private checkAndEmitLowStockAlert(
@@ -298,7 +302,7 @@ export class WarehouseService {
     subCategoryId?: string;
     lowStockOnly?: boolean;
     search?: string;
-    branch?: Branch;
+    branch?: string;
   }) {
     const where: Prisma.InventoryItemWhereInput = {};
 
@@ -331,12 +335,12 @@ export class WarehouseService {
     return enriched;
   }
 
-  async findLowStockAlerts(branch?: Branch) {
+  async findLowStockAlerts(branch?: string) {
     return this.findAllItems({ lowStockOnly: true, branch });
   }
 
   private assertBranchAccess(
-    itemBranch: Branch,
+    itemBranch: string,
     currentUser?: AuthenticatedUser,
   ) {
     if (!currentUser) return;
@@ -378,10 +382,12 @@ export class WarehouseService {
   }
 
   async createItem(dto: CreateInventoryItemDto, currentUser?: AuthenticatedUser) {
-    const targetBranch =
-      currentUser?.role === Role.SUPER_ADMIN && dto.branch
-        ? dto.branch
-        : (currentUser?.branch ?? Branch.BANDUNG);
+    let targetBranch = currentUser?.branch ?? DEFAULT_BRANCH_CODE;
+    if (currentUser?.role === Role.SUPER_ADMIN && dto.branch) {
+      targetBranch = this.branchesService
+        ? await this.branchesService.assertValidBranchCode(dto.branch)
+        : normalizeBranchCode(dto.branch);
+    }
     const normalizedSku = dto.sku.trim().toUpperCase();
 
     const duplicate = await this.prisma.inventoryItem.findUnique({
@@ -773,7 +779,7 @@ export class WarehouseService {
     year?: number;
     type?: MovementType;
     itemId?: string;
-    branch?: Branch;
+    branch?: string;
   }) {
     const where: Prisma.StockMovementWhereInput = {};
 
@@ -808,7 +814,7 @@ export class WarehouseService {
   // ==========================================
   // MONTHLY INVENTORY REPORT (.XLSX & .PDF — FR-05)
   // ==========================================
-  async buildMonthlyReportData(month?: number, year?: number, branch?: Branch) {
+  async buildMonthlyReportData(month?: number, year?: number, branch?: string) {
     const now = new Date();
     const targetMonth =
       month && month >= 1 && month <= 12 ? month : now.getMonth() + 1;
@@ -891,7 +897,7 @@ export class WarehouseService {
   async generateMonthlyExcelBuffer(
     month?: number,
     year?: number,
-    branch?: Branch,
+    branch?: string,
   ): Promise<{ buffer: Buffer; filename: string }> {
     const report = await this.buildMonthlyReportData(month, year, branch);
     const workbook = new ExcelJS.Workbook();
@@ -979,7 +985,7 @@ export class WarehouseService {
   async generateMonthlyPdfBuffer(
     month?: number,
     year?: number,
-    branch?: Branch,
+    branch?: string,
   ): Promise<{ buffer: Buffer; filename: string }> {
     const report = await this.buildMonthlyReportData(month, year, branch);
     const paddedMonth = String(report.period.month).padStart(2, '0');
@@ -1216,12 +1222,11 @@ export class WarehouseController {
 
   private resolveBranchFilter(
     user: AuthenticatedUser,
-    requestedBranch?: Branch,
-  ): Branch | undefined {
-    const validBranch =
-      requestedBranch && Object.values(Branch).includes(requestedBranch)
-        ? requestedBranch
-        : undefined;
+    requestedBranch?: string,
+  ): string | undefined {
+    const validBranch = requestedBranch?.trim()
+      ? normalizeBranchCode(requestedBranch) || undefined
+      : undefined;
     if (user.role === Role.SUPER_ADMIN) {
       return validBranch;
     }
@@ -1237,7 +1242,7 @@ export class WarehouseController {
     @Query('subCategoryId') subCategoryId?: string,
     @Query('lowStockOnly') lowStockOnly?: string,
     @Query('search') search?: string,
-    @Query('branch') branch?: Branch,
+    @Query('branch') branch?: string,
   ) {
     const validCategory =
       category && Object.values(ItemCategory).includes(category)
@@ -1257,7 +1262,7 @@ export class WarehouseController {
   @Roles(Role.GUDANG)
   findLowStockAlerts(
     @CurrentUser() user: AuthenticatedUser,
-    @Query('branch') branch?: Branch,
+    @Query('branch') branch?: string,
   ) {
     return this.warehouseService.findLowStockAlerts(
       this.resolveBranchFilter(user, branch),
@@ -1310,7 +1315,7 @@ export class WarehouseController {
     @Query('year') year?: string,
     @Query('type') type?: MovementType,
     @Query('itemId') itemId?: string,
-    @Query('branch') branch?: Branch,
+    @Query('branch') branch?: string,
   ) {
     const validType =
       type && Object.values(MovementType).includes(type) ? type : undefined;
@@ -1349,7 +1354,7 @@ export class WarehouseController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('month') month?: string,
     @Query('year') year?: string,
-    @Query('branch') branch?: Branch,
+    @Query('branch') branch?: string,
   ) {
     return this.warehouseService.buildMonthlyReportData(
       month ? Number(month) : undefined,
@@ -1364,7 +1369,7 @@ export class WarehouseController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('month') month: string | undefined,
     @Query('year') year: string | undefined,
-    @Query('branch') branch: Branch | undefined,
+    @Query('branch') branch: string | undefined,
     @Res() res: Response,
   ) {
     const { buffer, filename } =
@@ -1390,7 +1395,7 @@ export class WarehouseController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('month') month: string | undefined,
     @Query('year') year: string | undefined,
-    @Query('branch') branch: Branch | undefined,
+    @Query('branch') branch: string | undefined,
     @Res() res: Response,
   ) {
     const { buffer, filename } =

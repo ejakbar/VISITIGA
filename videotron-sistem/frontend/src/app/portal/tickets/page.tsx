@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
-import { BRANCH_LABELS } from "@/lib/auth";
 import {
   fetchTickets,
   type TicketDto,
@@ -26,7 +25,7 @@ import {
 function TicketsManagementContent() {
   const searchParams = useSearchParams();
   const queryType = searchParams.get("type") as TicketType | null;
-  const { user, lastEvent } = usePortalContext();
+  const { user, lastEvent, getBranchLabel } = usePortalContext();
   const isAdminReviewer =
     user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 
@@ -221,7 +220,7 @@ function TicketsManagementContent() {
                             {t.pic.name}
                           </span>
                           <p className="text-[10.5px] text-[#555d68]">
-                            {BRANCH_LABELS[t.pic.branch ?? "BANDUNG"]}
+                            {getBranchLabel(t.pic.branch ?? "BANDUNG")}
                           </p>
                         </div>
                       ) : (

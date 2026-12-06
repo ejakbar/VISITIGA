@@ -1,5 +1,4 @@
 import {
-  Branch,
   ItemCategory,
   PrismaClient,
   Role,
@@ -11,6 +10,58 @@ const prisma = new PrismaClient();
 
 async function main() {
   const saltRounds = 10;
+
+  // 0. Seed Initial Branch Offices
+  const initialBranches = [
+    {
+      code: 'BANDUNG',
+      name: 'Bandung (Pusat)',
+      city: 'Bandung, Jawa Barat',
+      address: 'Jl. Setra Dago Barat No.9 Antapani, Bandung, Jawa Barat 40291',
+      latitude: -6.9175,
+      longitude: 107.6191,
+      isHeadOffice: true,
+      isActive: true,
+    },
+    {
+      code: 'JAKARTA',
+      name: 'Jakarta',
+      city: 'Jakarta Pusat, DKI Jakarta',
+      address: 'Koridor Gatot Subroto & Hub Logistik Halim, Jakarta',
+      latitude: -6.1944,
+      longitude: 106.8229,
+      isHeadOffice: false,
+      isActive: true,
+    },
+    {
+      code: 'YOGYAKARTA',
+      name: 'Yogyakarta',
+      city: 'Yogyakarta, DIY',
+      address: 'Kantor Perwakilan & Armada Mobile Jateng-DIY',
+      latitude: -7.7956,
+      longitude: 110.3695,
+      isHeadOffice: false,
+      isActive: true,
+    },
+    {
+      code: 'SURABAYA',
+      name: 'Surabaya',
+      city: 'Surabaya, Jawa Timur',
+      address: 'Kantor Perwakilan Area Jawa Timur & Bali',
+      latitude: -7.2575,
+      longitude: 112.7521,
+      isHeadOffice: false,
+      isActive: true,
+    },
+  ];
+
+  for (const b of initialBranches) {
+    await prisma.branchOffice.upsert({
+      where: { code: b.code },
+      update: {},
+      create: b,
+    });
+  }
 
   // 1. Seed Users (Preserving prototype PIC account + Default RBAC Accounts)
   const [
@@ -179,22 +230,89 @@ async function main() {
     await prisma.portfolioProject.createMany({
       data: [
         {
-          title: 'Instalasi & Integrasi NOC Videotron Outdoor P8',
-          clientName: 'Dinas Komunikasi & Informatika',
-          location: 'Jakarta Pusat',
+          title: 'The Edge Bali – LED Lighting Indoor & Outdoor',
+          category: 'Outdoor Media',
+          sectorLabel: 'HOSPITALITY & RESORT',
+          specBadge: 'LED P3.9 / Ambient IP65',
+          clientName: 'The Edge Bali',
+          location: 'Uluwatu, Bali',
           description:
-            'Pemasangan layar LED Outdoor P8 ukuran 8x4 meter lengkap dengan integrasi kamera verifikasi visual RTSP dan sistem pemantauan suhu kabinet.',
-          imageUrl: '/uploads/cms/portfolio-jakarta.jpg',
-          completedAt: new Date('2026-06-15'),
+            'Pemasangan dan integrasi sistem LED display outdoor tahan cuaca IP65 serta pencahayaan arsitektural kawasan resor mewah.',
+          imageUrl: '/figma/hero-slide-1.png',
+          isFeatured: true,
+          displayOrder: 1,
+          completedAt: new Date('2025-11-10'),
         },
         {
-          title: 'Revitalisasi & Kalibrasi LED Display Indoor P2.5',
-          clientName: 'Grand Convention Center',
-          location: 'Bandung',
+          title:
+            'The Edge Bali – LED Lighting Indoor & Outdoor (Lounge & Ballroom)',
+          category: 'Indoor Media',
+          sectorLabel: 'BALLROOM & ACOUSTIC',
+          specBadge: 'Fine Pitch & DMX System',
+          clientName: 'The Edge Bali',
+          location: 'Uluwatu, Bali',
           description:
-            'Peremajaan receiving card Novastar, penggantian 24 modul LED P2.5, serta kalibrasi kecerahan dan warna layar utama.',
-          imageUrl: '/uploads/cms/portfolio-bandung.jpg',
-          completedAt: new Date('2026-09-20'),
+            'Integrasi layar LED fine pitch dalam ruang bersama sistem pencahayaan DMX dan tata suara akustik ballroom.',
+          imageUrl: '/figma/about-photo-2.png',
+          isFeatured: false,
+          displayOrder: 2,
+          completedAt: new Date('2025-12-05'),
+        },
+        {
+          title: 'British School Jakarta – Field & Auditorium LED Lighting',
+          category: 'Outdoor Media',
+          sectorLabel: 'EDUCATION & SPORTS ARENA',
+          specBadge: 'High Mast LED & Screen',
+          clientName: 'British School Jakarta',
+          location: 'Tangerang Selatan',
+          description:
+            'Instalasi videotron stadion olahraga dan sistem visual auditorium bertaraf internasional dengan kendali kecerahan otomatis.',
+          imageUrl: '/figma/hero-slide-3.png',
+          isFeatured: true,
+          displayOrder: 3,
+          completedAt: new Date('2026-02-18'),
+        },
+        {
+          title: 'Bank BPD DIY — Fine Pitch Lobby Screen',
+          category: 'Indoor Media',
+          sectorLabel: 'CORPORATE INDOOR',
+          specBadge: 'Fine Pitch LED P1.8',
+          clientName: 'Bank BPD DIY',
+          location: 'Yogyakarta',
+          description:
+            'Implementasi layar informasi korporat fine pitch beresolusi tinggi pada area lobi utama perbankan daerah.',
+          imageUrl: '/figma/hero-slide-2.png',
+          isFeatured: true,
+          displayOrder: 4,
+          completedAt: new Date('2026-04-12'),
+        },
+        {
+          title: 'Sudirman Architectural Lightbox & Display Corridor',
+          category: 'Conventional Media',
+          sectorLabel: 'COMMERCIAL CORRIDOR',
+          specBadge: 'Backlit Static Lightbox',
+          clientName: 'Kawasan Bisnis Sudirman',
+          location: 'Jakarta Pusat',
+          description:
+            'Pengadaan media koridor komersial backlit static lightbox presisi tinggi di jalur utama kawasan bisnis Jakarta.',
+          imageUrl: '/figma/about-photo-1.png',
+          isFeatured: false,
+          displayOrder: 5,
+          completedAt: new Date('2026-06-20'),
+        },
+        {
+          title: 'Paskal 23 Bandung – Atrium Stage Multimedia LED',
+          category: 'LED Rental',
+          sectorLabel: 'EXHIBITION & ATRIUM',
+          specBadge: 'Modular Stage Cabinet',
+          clientName: 'Paskal 23 Bandung',
+          location: 'Bandung, Jawa Barat',
+          description:
+            'Penyediaan kabinet LED modular panggung pameran atrium dengan perakitan cepat dan refresh rate tinggi untuk event multimedia.',
+          imageUrl: '/figma/about-photo-3.png',
+          isFeatured: false,
+          displayOrder: 6,
+          completedAt: new Date('2026-09-15'),
         },
       ],
     });
@@ -272,13 +390,13 @@ async function main() {
       where: {
         sku_branch: {
           sku: item.sku,
-          branch: Branch.BANDUNG,
+          branch: 'BANDUNG',
         },
       },
       update: {},
       create: {
         ...item,
-        branch: Branch.BANDUNG,
+        branch: 'BANDUNG',
       },
     });
   }

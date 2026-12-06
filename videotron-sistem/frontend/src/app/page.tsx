@@ -90,27 +90,6 @@ const TRACK_METRICS = [
   { value: "100%", label: "Komponen Orisinal", sub: "Suku cadang resmi terkalibrasi" },
 ] as const;
 
-const FEATURED_WORKS = [
-  {
-    image: "/figma/hero-slide-1.png",
-    tag: "OUTDOOR DOOH",
-    title: "The Edge Bali — Architectural LED Display",
-    location: "Uluwatu, Bali",
-  },
-  {
-    image: "/figma/about-photo-2.png",
-    tag: "CORPORATE INDOOR",
-    title: "Bank BPD DIY — Fine Pitch Lobby Screen",
-    location: "Yogyakarta",
-  },
-  {
-    image: "/figma/hero-slide-3.png",
-    tag: "AUDITORIUM & AV",
-    title: "British School Jakarta — Arena & Hall System",
-    location: "Tangerang Selatan",
-  },
-] as const;
-
 const CLIENT_PARTNERS = [
   { name: "THE EDGE BALI", sector: "Hospitality & Luxury Resort" },
   { name: "BRITISH SCHOOL JAKARTA", sector: "International Education" },
@@ -186,6 +165,13 @@ export default async function LandingServicePage() {
     visibilitySection?.body,
     {},
   );
+
+  const allPortfolios = bundle?.portfolios ?? [];
+  const featuredPortfolios = (
+    allPortfolios.some((p) => p.isFeatured)
+      ? allPortfolios.filter((p) => p.isFeatured)
+      : allPortfolios
+  ).slice(0, 3);
 
   return (
     <PublicShell
@@ -324,7 +310,8 @@ export default async function LandingServicePage() {
             </div>
           </Reveal>
 
-          {/* Featured Installations Preview */}
+          {/* Featured Installations Preview (Dynamic from CMS Portfolio) */}
+          {visibility.portfolioShowcase !== false && featuredPortfolios.length > 0 && (
           <div className="mt-16">
             <Reveal className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
               <div>
@@ -346,21 +333,21 @@ export default async function LandingServicePage() {
             </Reveal>
 
             <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-3">
-              {FEATURED_WORKS.map((work, idx) => (
-                <Reveal key={work.title} delayMs={idx * 85}>
+              {featuredPortfolios.map((work, idx) => (
+                <Reveal key={work.id} delayMs={idx * 85}>
                   <Link
                     href="/product#projects"
                     className="group block overflow-hidden rounded-2xl bg-white shadow-[0_10px_30px_-15px_rgba(15,23,42,0.10)] ring-1 ring-slate-900/[0.05] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_22px_44px_-18px_rgba(15,23,42,0.16)]"
                   >
                     <div className="relative h-[196px] w-full overflow-hidden bg-slate-100">
                       <img
-                        src={work.image}
+                        src={resolveBackendMediaUrl(work.imageUrl) ?? work.imageUrl}
                         alt={work.title}
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/55 via-transparent to-transparent" />
                       <span className="absolute bottom-3 left-3.5 rounded-full bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#141c27] backdrop-blur-xs">
-                        {work.tag}
+                        {(work.sectorLabel || work.category || "PORTFOLIO").toUpperCase()}
                       </span>
                     </div>
 
@@ -369,7 +356,7 @@ export default async function LandingServicePage() {
                         {work.title}
                       </h3>
                       <p className="mt-1 text-xs text-[#64748b]">
-                        {work.location}
+                        {work.location || work.specBadge || work.clientName || "Indonesia"}
                       </p>
                     </div>
                   </Link>
@@ -377,6 +364,7 @@ export default async function LandingServicePage() {
               ))}
             </div>
           </div>
+          )}
         </div>
       </section>
 

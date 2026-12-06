@@ -29,6 +29,7 @@ import {
   RefreshCw,
   Save,
   SlidersHorizontal,
+  Star,
   Trash2,
   Upload,
   Users,
@@ -44,6 +45,7 @@ import {
 import { KebabMenu } from "@/components/ui/kebab-menu";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
 import {
+  PORTFOLIO_CATEGORIES,
   resolveBackendMediaUrl,
   type LandingSectionDto,
   type PortfolioProjectDto,
@@ -53,6 +55,7 @@ import {
   deleteCmsPortfolio,
   fetchCmsPortfolios,
   fetchCmsSections,
+  updateCmsPortfolio,
   uploadCmsMedia,
   upsertCmsSection,
 } from "@/lib/portal-api";
@@ -62,8 +65,7 @@ type CmsSectionNavId =
   | "about"
   | "services"
   | "portfolio"
-  | "contact"
-  | "media";
+  | "contact";
 
 interface CompanyProfileData {
   companyName: string;
@@ -194,7 +196,7 @@ const VISIBILITY_LABELS: Array<{ key: string; label: string }> = [
 ];
 
 const NAV_TO_SECTION_KEY: Record<
-  Exclude<CmsSectionNavId, "media" | "portfolio">,
+  Exclude<CmsSectionNavId, "portfolio">,
   { key: string; code: string; title: string }
 > = {
   homepage: {
@@ -317,11 +319,19 @@ function CmsWorkspaceContent() {
   const [srvDesc, setSrvDesc] = useState("");
   const [srvImg, setSrvImg] = useState("");
 
+  const [editingPortId, setEditingPortId] = useState<string | null>(null);
   const [portTitle, setPortTitle] = useState("");
+  const [portCategory, setPortCategory] = useState<string>("Outdoor Media");
+  const [portSectorLabel, setPortSectorLabel] = useState("");
+  const [portSpecBadge, setPortSpecBadge] = useState("");
   const [portClient, setPortClient] = useState("");
   const [portLocation, setPortLocation] = useState("");
   const [portDesc, setPortDesc] = useState("");
   const [portImageUrl, setPortImageUrl] = useState("");
+  const [portIsFeatured, setPortIsFeatured] = useState(false);
+  const [portDisplayOrder, setPortDisplayOrder] = useState("0");
+  const [portCompletedAt, setPortCompletedAt] = useState("");
+  const [portFilterCat, setPortFilterCat] = useState<string>("ALL");
 
   // Team, Testimonials & FAQ
   const [team, setTeam] = useState<TeamMemberItem[]>([]);
@@ -809,54 +819,81 @@ function CmsWorkspaceContent() {
     );
   };
 
+  const resetPortfolioForm = () => {
+    setEditingPortId(null);
+    setPortTitle("");
+    setPortCategory("Outdoor Media");
+    setPortSectorLabel("");
+    setPortSpecBadge("");
+    setPortClient("");
+    setPortLocation("");
+    setPortDesc("");
+    setPortImageUrl("");
+    setPortIsFeatured(false);
+    setPortDisplayOrder("0");
+    setPortCompletedAt("");
+  };
+
+  const handleStartEditPortfolio = (p: PortfolioProjectDto) => {
+    setEditingPortId(p.id);
+    setPortTitle(p.title);
+    setPortCategory(p.category?.trim() || "Outdoor Media");
+    setPortSectorLabel(p.sectorLabel ?? "");
+    setPortSpecBadge(p.specBadge ?? "");
+    setPortClient(p.clientName ?? "");
+    setPortLocation(p.location ?? "");
+    setPortDesc(p.description);
+    setPortImageUrl(p.imageUrl);
+    setPortIsFeatured(Boolean(p.isFeatured));
+    setPortDisplayOrder(String(p.displayOrder ?? 0));
+    setPortCompletedAt(p.completedAt ? p.completedAt.slice(0, 10) : "");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   const handleCreatePortfolio = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!portImageUrl) {
-      setError("Unggah foto proyek portofolio terlebih dahulu.");
+    if (!portImageUrl.trim()) {
+      setError("Unggah foto atau masukkan URL gambar proyek terlebih dahulu.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await createCmsPortfolio({
+      const parsedOrder = Number(portDisplayOrder);
+      const payload = {
         title: portTitle.trim(),
+        category: portCategory.trim() || "Outdoor Media",
+        sectorLabel: portSectorLabel.trim() || undefined,
+        specBadge: portSpecBadge.trim() || undefined,
         clientName: portClient.trim() || undefined,
         location: portLocation.trim() || undefined,
         description: portDesc.trim(),
         imageUrl: portImageUrl.trim(),
-      });
-      setPortTitle("");
-      setPortClient("");
-      setPortLocation("");
-      setPortDesc("");
-      setPortImageUrl("");
-      setFeedback("Proyek portofolio baru ditambahkan.");
+        isFeatured: portIsFeatured,
+        displayOrder: Number.isFinite(parsedOrder) ? parsedOrder : 0,
+        completedAt: portCompletedAt ? `${portCompletedAt}T00:00:00.000Z` : undefined,
+      };
+
+      if (editingPortId) {
+        await updateCmsPortfolio(editingPortId, payload);
+        setFeedback(`Proyek portofolio "${payload.title}" berhasil diperbarui.`);
+      } else {
+        await createCmsPortfolio(payload);
+        setFeedback("Proyek portofolio baru ditambahkan.");
+      }
+
+      resetPortfolioForm();
       await loadData();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Gagal menambah portofolio.",
+        err instanceof Error ? err.message : "Gagal menyimpan portofolio.",
       );
     } finally {
       setSaving(false);
     }
   };
-
-  const allMediaAssets = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const s of sections) {
-      if (s.mediaUrl) map.set(s.mediaUrl, s.sectionKey);
-    }
-    for (const p of portfolios) {
-      if (p.imageUrl) map.set(p.imageUrl, p.title);
-    }
-    for (const sl of slides) {
-      if (sl.imageUrl) map.set(sl.imageUrl, sl.headlineTop);
-    }
-    for (const pr of products) {
-      if (pr.imageUrl) map.set(pr.imageUrl, pr.name);
-    }
-    return Array.from(map.entries()).map(([url, label]) => ({ url, label }));
-  }, [sections, portfolios, slides, products]);
 
   const filledCoreCount = useMemo(() => {
     const keys = ["HERO", "ABOUT", "SERVICES", "CONTACT"];
@@ -995,12 +1032,6 @@ function CmsWorkspaceContent() {
                     sections.find((s) => s.sectionKey === "CONTACT")?.title,
                   ),
                 },
-                {
-                  id: "media",
-                  label: "Media Assets",
-                  icon: Package,
-                  badgeCount: allMediaAssets.length,
-                },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -1022,16 +1053,10 @@ function CmsWorkspaceContent() {
                     />
                     <span>{item.label}</span>
                   </span>
-                  {"badgeCount" in item ? (
-                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#555d68]">
-                      {item.badgeCount}
-                    </span>
-                  ) : (
-                    <span
-                      className={`h-2 w-2 rounded-full ${item.ready ? "bg-emerald-500" : "bg-amber-400"
-                        }`}
-                    />
-                  )}
+                  <span
+                    className={`h-2 w-2 rounded-full ${item.ready ? "bg-emerald-500" : "bg-amber-400"
+                      }`}
+                  />
                 </button>
               );
             })}
@@ -1819,10 +1844,12 @@ function CmsWorkspaceContent() {
                             url: d.image,
                             label: `Banner ${i + 1}`,
                           })),
-                          ...allMediaAssets.map((m) => ({
-                            url: m.url,
-                            label: m.label,
-                          })),
+                          ...portfolios
+                            .filter((p) => Boolean(p.imageUrl))
+                            .map((p) => ({
+                              url: p.imageUrl,
+                              label: p.title,
+                            })),
                         ]
                           .slice(0, 12)
                           .map((asset) => (
@@ -2571,110 +2598,393 @@ function CmsWorkspaceContent() {
           )}
 
           {activeNav === "portfolio" && (
-            <div className="grid gap-5 sm:grid-cols-12">
+            <div className="space-y-5">
+              {/* FORM PORTOFOLIO PROJECT (Full Width Right Panel) */}
               <form
                 onSubmit={handleCreatePortfolio}
-                className={`${cardClass} space-y-3 sm:col-span-5`}
+                className={`${cardClass} space-y-4`}
               >
-                <h2 className="text-sm font-bold text-[#141c27]">
-                  Tambah Proyek Portofolio
-                </h2>
-                <input
-                  required
-                  type="text"
-                  value={portTitle}
-                  onChange={(e) => setPortTitle(e.target.value)}
-                  placeholder="Judul proyek *"
-                  className={inputClass}
-                />
-                <input
-                  type="text"
-                  value={portClient}
-                  onChange={(e) => setPortClient(e.target.value)}
-                  placeholder="Nama klien"
-                  className={inputClass}
-                />
-                <input
-                  type="text"
-                  value={portLocation}
-                  onChange={(e) => setPortLocation(e.target.value)}
-                  placeholder="Lokasi"
-                  className={inputClass}
-                />
-                <textarea
-                  required
-                  rows={3}
-                  value={portDesc}
-                  onChange={(e) => setPortDesc(e.target.value)}
-                  placeholder="Deskripsi implementasi *"
-                  className={textareaClass}
-                />
-                <input
-                  type="file"
-                  accept=".jpg,.jpeg,.png"
-                  onChange={(e) =>
-                    void handleUpload(e.target.files?.[0], setPortImageUrl)
-                  }
-                  className="w-full text-xs text-[#555d68] file:mr-2 file:rounded-lg file:border-0 file:bg-[#fff4ef] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#f25f22]"
-                />
-                <VisitigaButton
-                  type="submit"
-                  size="sm"
-                  disabled={saving || uploading}
-                  className="w-full"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Simpan Portofolio</span>
-                </VisitigaButton>
-              </form>
-
-              <div className="grid gap-4 sm:col-span-7 sm:grid-cols-2">
-                {portfolios.map((p) => (
-                  <div
-                    key={p.id}
-                    className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-900/[0.06]"
-                  >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold text-[#f25f22]">
+                      PORTFOLIO PROJECTS
+                    </span>
+                    <h2 className="text-base font-extrabold text-[#141c27]">
+                      {editingPortId
+                        ? "Edit Proyek Portofolio"
+                        : "Tambah Proyek Portofolio"}
+                    </h2>
+                  </div>
+                  {editingPortId && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setPreviewImage({ url: p.imageUrl, label: p.title })
-                      }
-                      className="group relative block w-full cursor-pointer"
+                      onClick={resetPortfolioForm}
+                      className="cursor-pointer rounded-lg border border-[#e4e7ec] px-3 py-1.5 text-xs font-semibold text-[#555d68] hover:bg-slate-50 hover:text-[#141c27]"
                     >
-                      <img
-                        src={resolveBackendMediaUrl(p.imageUrl) ?? p.imageUrl}
-                        alt={p.title}
-                        className="h-36 w-full object-cover"
-                      />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
-                        <ZoomIn className="h-5 w-5 text-white" />
-                      </span>
+                      Batal Edit
                     </button>
-                    <div className="flex items-start justify-between gap-2 p-3.5">
-                      <div>
-                        <p className="text-xs font-bold text-[#141c27]">
-                          {p.title}
-                        </p>
-                        <p className="text-[11px] text-[#555d68]">
-                          {p.clientName ?? ""}{" "}
-                          {p.location ? `· ${p.location}` : ""}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!confirm("Hapus proyek portofolio ini?")) return;
-                          await deleteCmsPortfolio(p.id);
-                          setFeedback("Proyek portofolio dihapus.");
-                          await loadData();
-                        }}
-                        className="cursor-pointer rounded p-1 text-red-600 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                  )}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                      Judul Proyek *
+                    </label>
+                    <input
+                      required
+                      type="text"
+                      value={portTitle}
+                      onChange={(e) => setPortTitle(e.target.value)}
+                      placeholder="Contoh: The Edge Bali – LED Lighting Indoor & Outdoor"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                      Kategori Proyek *
+                    </label>
+                    <select
+                      value={portCategory}
+                      onChange={(e) => setPortCategory(e.target.value)}
+                      className={inputClass}
+                    >
+                      {PORTFOLIO_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                      Label Sektor
+                    </label>
+                    <input
+                      type="text"
+                      value={portSectorLabel}
+                      onChange={(e) => setPortSectorLabel(e.target.value)}
+                      placeholder="Contoh: HOSPITALITY & RESORT"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                      Nama Klien
+                    </label>
+                    <input
+                      type="text"
+                      value={portClient}
+                      onChange={(e) => setPortClient(e.target.value)}
+                      placeholder="Contoh: The Edge Bali"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                      Lokasi Proyek
+                    </label>
+                    <input
+                      type="text"
+                      value={portLocation}
+                      onChange={(e) => setPortLocation(e.target.value)}
+                      placeholder="Contoh: Uluwatu, Bali"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                      Badge Spesifikasi
+                    </label>
+                    <input
+                      type="text"
+                      value={portSpecBadge}
+                      onChange={(e) => setPortSpecBadge(e.target.value)}
+                      placeholder="Contoh: LED P3.9 / Ambient IP65"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                        Urutan Tampil
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={portDisplayOrder}
+                        onChange={(e) => setPortDisplayOrder(e.target.value)}
+                        placeholder="0"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                        Tanggal Selesai
+                      </label>
+                      <input
+                        type="date"
+                        value={portCompletedAt}
+                        onChange={(e) => setPortCompletedAt(e.target.value)}
+                        className={inputClass}
+                      />
                     </div>
                   </div>
-                ))}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                    Deskripsi Implementasi *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={portDesc}
+                    onChange={(e) => setPortDesc(e.target.value)}
+                    placeholder="Jelaskan spesifikasi, lingkup instalasi, atau hasil proyek..."
+                    className={textareaClass}
+                  />
+                </div>
+
+                <div className="grid gap-3 rounded-xl border border-[#e4e7ec] bg-[#fafbfd] p-3.5 sm:grid-cols-12 sm:items-center">
+                  <div className="space-y-2 sm:col-span-8">
+                    <label className="block text-xs font-semibold text-[#141c27]">
+                      Gambar Proyek *
+                    </label>
+                    <input
+                      type="text"
+                      value={portImageUrl}
+                      onChange={(e) => setPortImageUrl(e.target.value)}
+                      placeholder="URL gambar (/uploads/... atau /figma/...)"
+                      className={inputClass}
+                    />
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp"
+                      onChange={(e) =>
+                        void handleUpload(e.target.files?.[0], setPortImageUrl)
+                      }
+                      className="w-full text-xs text-[#555d68] file:mr-2 file:rounded-lg file:border-0 file:bg-[#fff4ef] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#f25f22]"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    {portImageUrl ? (
+                      <img
+                        src={resolveBackendMediaUrl(portImageUrl) ?? portImageUrl}
+                        alt="Pratinjau gambar portofolio"
+                        className="h-24 w-full rounded-lg object-cover ring-1 ring-slate-200"
+                      />
+                    ) : (
+                      <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] text-slate-400">
+                        Pratinjau Foto
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#141c27]">
+                    <input
+                      type="checkbox"
+                      checked={portIsFeatured}
+                      onChange={(e) => setPortIsFeatured(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-[#f25f22] focus:ring-[#f25f22]"
+                    />
+                    <span>Tampilkan di Seksi Unggulan Beranda (Featured)</span>
+                  </label>
+
+                  <VisitigaButton
+                    type="submit"
+                    size="sm"
+                    disabled={saving || uploading}
+                  >
+                    {editingPortId ? (
+                      <Save className="h-3.5 w-3.5" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {editingPortId ? "Simpan Perubahan" : "Simpan Portofolio"}
+                    </span>
+                  </VisitigaButton>
+                </div>
+              </form>
+
+              {/* PREVIEW KONTEN PORTOFOLIO (Di Bawah Form) */}
+              <div className={`${cardClass} space-y-4`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#141c27]">
+                      Daftar &amp; Preview Konten Portofolio ({portfolios.length})
+                    </h3>
+                    <p className="text-[11px] text-[#555d68]">
+                      Klik gambar untuk preview ukuran penuh atau pilih Edit / Featured / Hapus.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#f8f9ff] p-1.5 ring-1 ring-slate-900/[0.05]">
+                    {["ALL", ...PORTFOLIO_CATEGORIES].map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setPortFilterCat(cat)}
+                        className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                          portFilterCat === cat
+                            ? "bg-[#f25f22] text-white"
+                            : "text-[#555d68] hover:bg-white"
+                        }`}
+                      >
+                        {cat === "ALL"
+                          ? `Semua (${portfolios.length})`
+                          : `${cat} (${portfolios.filter((p) => (p.category || "Outdoor Media") === cat).length})`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {portfolios
+                    .filter(
+                      (p) =>
+                        portFilterCat === "ALL" ||
+                        (p.category || "Outdoor Media") === portFilterCat,
+                    )
+                    .map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#e4e7ec] bg-[#fafbfd]"
+                      >
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewImage({
+                                url: p.imageUrl,
+                                label: p.title,
+                              })
+                            }
+                            className="group relative block w-full cursor-pointer"
+                          >
+                            <img
+                              src={
+                                resolveBackendMediaUrl(p.imageUrl) ?? p.imageUrl
+                              }
+                              alt={p.title}
+                              className="h-40 w-full object-cover"
+                            />
+                            <span className="absolute top-2.5 left-2.5 rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] font-bold text-[#141c27]">
+                              {p.category || "Outdoor Media"}
+                            </span>
+                            {p.isFeatured && (
+                              <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-amber-100/95 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
+                                Unggulan
+                              </span>
+                            )}
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
+                              <ZoomIn className="h-5 w-5 text-white" />
+                            </span>
+                          </button>
+                          <div className="p-3.5">
+                            {p.sectorLabel && (
+                              <p className="text-[10px] font-bold tracking-wider uppercase text-[#f25f22]">
+                                {p.sectorLabel}
+                              </p>
+                            )}
+                            <p className="mt-0.5 text-xs font-bold text-[#141c27]">
+                              {p.title}
+                            </p>
+                            <p className="mt-1 text-[11px] text-[#555d68]">
+                              {p.clientName ?? ""}
+                              {p.location ? ` · ${p.location}` : ""}
+                            </p>
+                            {p.description && (
+                              <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[#555d68]">
+                                {p.description}
+                              </p>
+                            )}
+                            {p.specBadge && (
+                              <p className="mt-1.5 font-mono text-[10px] text-[#555d68]">
+                                {p.specBadge}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-slate-200/70 bg-white px-3.5 py-2">
+                          <span className="font-mono text-[10px] text-slate-400">
+                            Urutan #{p.displayOrder ?? 0}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              title={
+                                p.isFeatured
+                                  ? "Hapus dari Beranda"
+                                  : "Tampilkan di Beranda"
+                              }
+                              onClick={async () => {
+                                await updateCmsPortfolio(p.id, {
+                                  isFeatured: !p.isFeatured,
+                                });
+                                setFeedback(
+                                  !p.isFeatured
+                                    ? `"${p.title}" ditampilkan di unggulan beranda.`
+                                    : `"${p.title}" dilepas dari unggulan beranda.`,
+                                );
+                                await loadData();
+                              }}
+                              className={`cursor-pointer rounded p-1 transition ${
+                                p.isFeatured
+                                  ? "text-amber-500 hover:bg-amber-50"
+                                  : "text-slate-400 hover:bg-slate-100 hover:text-amber-500"
+                              }`}
+                            >
+                              <Star
+                                className={`h-3.5 w-3.5 ${
+                                  p.isFeatured ? "fill-amber-400" : ""
+                                }`}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              title="Edit proyek portofolio"
+                              onClick={() => handleStartEditPortfolio(p)}
+                              className="cursor-pointer rounded p-1 text-[#555d68] hover:bg-slate-100 hover:text-[#f25f22]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Hapus proyek portofolio"
+                              onClick={async () => {
+                                if (
+                                  !confirm("Hapus proyek portofolio ini?")
+                                ) {
+                                  return;
+                                }
+                                await deleteCmsPortfolio(p.id);
+                                if (editingPortId === p.id) {
+                                  resetPortfolioForm();
+                                }
+                                setFeedback("Proyek portofolio dihapus.");
+                                await loadData();
+                              }}
+                              className="cursor-pointer rounded p-1 text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
               </div>
             </div>
           )}
@@ -2835,127 +3145,6 @@ function CmsWorkspaceContent() {
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
-          )}
-
-          {activeNav === "media" && (
-            <div className={`${cardClass} space-y-4`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-extrabold text-[#141c27]">
-                    Media Assets Gallery ({allMediaAssets.length})
-                  </h2>
-                  <p className="text-xs text-[#555d68]">
-                    Klik gambar untuk membuka preview ukuran penuh.
-                  </p>
-                </div>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#f25f22] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#dc4f14]">
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>Unggah Gambar Baru</span>
-                  <input
-                    type="file"
-                    accept=".jpg,.jpeg,.png"
-                    onChange={(e) =>
-                      void handleUpload(e.target.files?.[0], (url) => {
-                        setPreviewImage({ url, label: "Aset Baru Diunggah" });
-                        setFeedback(`Gambar berhasil diunggah: ${url}`);
-                      })
-                    }
-                    className="hidden"
-                  />
-                </label>
-              </div>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                {allMediaAssets.map((item) => (
-                  <button
-                    key={item.url}
-                    type="button"
-                    onClick={() => setPreviewImage(item)}
-                    className="group cursor-pointer overflow-hidden rounded-xl border border-[#e4e7ec] bg-[#fafbfd] text-left transition-all hover:border-[#f25f22]"
-                  >
-                    <div className="relative">
-                      <img
-                        src={resolveBackendMediaUrl(item.url) ?? item.url}
-                        alt={item.label}
-                        className="h-32 w-full object-cover"
-                      />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
-                        <ZoomIn className="h-5 w-5 text-white" />
-                      </span>
-                    </div>
-                    <div className="px-3 py-2">
-                      <p className="truncate text-xs font-bold text-[#141c27]">
-                        {item.url.split("/").pop()}
-                      </p>
-                      <p className="truncate font-mono text-[10px] text-[#555d68]">
-                        {item.label}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* RECENT MEDIA ASSETS CARD (Matching Bottom of Figma Screenshot) */}
-          {activeNav !== "media" && allMediaAssets.length > 0 && (
-            <div className={`${cardClass} space-y-3`}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-[#141c27]">
-                    Recent Media Assets
-                  </h3>
-                  <p className="text-[11px] text-[#555d68]">
-                    Klik untuk preview atau pilih aset yang sudah ada untuk
-                    dipakai ulang.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectNav("media")}
-                  className="cursor-pointer text-xs font-semibold text-[#f25f22] hover:underline"
-                >
-                  View All Assets
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {allMediaAssets.slice(0, 3).map((item) => (
-                  <div
-                    key={item.url}
-                    className="overflow-hidden rounded-xl border border-[#e4e7ec] bg-[#fafbfd]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setPreviewImage(item)}
-                      className="group relative block w-full cursor-pointer"
-                    >
-                      <img
-                        src={resolveBackendMediaUrl(item.url) ?? item.url}
-                        alt={item.label}
-                        className="h-28 w-full object-cover"
-                      />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
-                        <ZoomIn className="h-4 w-4 text-white" />
-                      </span>
-                    </button>
-                    <div className="flex items-center justify-between gap-1 px-2.5 py-2 text-[10.5px]">
-                      <span className="truncate font-mono text-[#555d68]">
-                        {item.url.split("/").pop()}
-                      </span>
-                      {isSectionFormActive && (
-                        <button
-                          type="button"
-                          onClick={() => setSecMediaUrl(item.url)}
-                          className="shrink-0 cursor-pointer font-semibold text-[#f25f22] hover:underline"
-                        >
-                          Pakai
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
           )}

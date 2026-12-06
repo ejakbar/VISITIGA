@@ -16,7 +16,6 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
-  Branch,
   MovementType,
   Prisma,
   Role,
@@ -292,7 +291,7 @@ export class TicketsService {
 
     const assignedPicId =
       dto.picId ?? (currentUser.role === Role.PIC ? currentUser.id : null);
-    let ticketBranch: Branch = currentUser.branch;
+    let ticketBranch: string = currentUser.branch;
 
     if (assignedPicId) {
       const picUser = await this.prisma.user.findUnique({

@@ -17,11 +17,19 @@ enum Role {
   PIC
 }
 
-enum Branch {
-  BANDUNG    // Pusat
-  JAKARTA
-  YOGYAKARTA
-  SURABAYA
+model BranchOffice {
+  id           String   @id @default(uuid())
+  code         String   @unique // e.g., "BANDUNG", "JAKARTA", "YOGYAKARTA", "SURABAYA", "SEMARANG"
+  name         String
+  city         String?
+  address      String?  @db.Text
+  phone        String?
+  latitude     Float?
+  longitude    Float?
+  isHeadOffice Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model User {
@@ -32,7 +40,7 @@ model User {
   password            String
   avatarUrl           String?
   role                Role            @default(PIC)
-  branch              Branch          @default(BANDUNG)
+  branch              String          @default("BANDUNG")
   twoFactorEnabled    Boolean         @default(true) // Wajib aktif untuk seluruh role (SUPER_ADMIN, ADMIN, GUDANG, PIC)
   failedLoginAttempts Int             @default(0)
   lockedUntil         DateTime?
@@ -59,15 +67,20 @@ model LandingContent {
 }
 
 model PortfolioProject {
-  id          String    @id @default(uuid())
-  title       String
-  clientName  String?
-  location    String?
-  description String    @db.Text
-  imageUrl    String
-  completedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id           String    @id @default(uuid())
+  title        String
+  category     String    @default("Outdoor Media") // Outdoor Media | Indoor Media | Conventional Media | LED Rental
+  sectorLabel  String?
+  specBadge    String?
+  clientName   String?
+  location     String?
+  description  String    @db.Text
+  imageUrl     String
+  isFeatured   Boolean   @default(false)
+  displayOrder Int       @default(0)
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
 // ==========================================
@@ -123,7 +136,7 @@ model WarehouseSubCategory {
 model InventoryItem {
   id             String                @id @default(uuid())
   sku            String
-  branch         Branch                @default(BANDUNG)
+  branch         String                @default("BANDUNG")
   name           String
   category       ItemCategory
   subCategoryId  String?
@@ -211,8 +224,8 @@ model Ticket {
   serviceOrderId   String?         @unique
   serviceOrder     ServiceOrder?   @relation(fields: [serviceOrderId], references: [id], onDelete: SetNull)
   picId            String?
-  pic              User?           @relation("PicTickets", fields: [picId], references: [id], onDelete: SetNull)
-  branch             Branch             @default(BANDUNG)
+  pic                User?              @relation("PicTickets", fields: [picId], references: [id], onDelete: SetNull)
+  branch             String             @default("BANDUNG")
   verificationStatus VerificationStatus @default(PENDING)
   verificationNotes  String?            @db.Text
   verifiedById       String?

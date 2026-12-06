@@ -11,13 +11,27 @@ export interface LandingSectionDto {
   updatedAt: string;
 }
 
+export const PORTFOLIO_CATEGORIES = [
+  "Outdoor Media",
+  "Indoor Media",
+  "Conventional Media",
+  "LED Rental",
+] as const;
+
+export type PortfolioCategory = (typeof PORTFOLIO_CATEGORIES)[number];
+
 export interface PortfolioProjectDto {
   id: string;
   title: string;
+  category?: string | null;
+  sectorLabel?: string | null;
+  specBadge?: string | null;
   clientName: string | null;
   location: string | null;
   description: string;
   imageUrl: string;
+  isFeatured?: boolean;
+  displayOrder?: number;
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;

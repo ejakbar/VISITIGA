@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
-import { BRANCH_LABELS } from "@/lib/auth";
 import {
   createNocTicket,
   fetchNocSites,
@@ -45,7 +44,7 @@ function NewNocTicketContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialSiteId = searchParams.get("siteId");
-  const { user } = usePortalContext();
+  const { user, getBranchLabel } = usePortalContext();
 
   const [sites, setSites] = useState<VideotronSiteDto[]>([]);
   const [pics, setPics] = useState<PicOptionDto[]>([]);
@@ -343,7 +342,7 @@ function NewNocTicketContent() {
                   <option value="">-- Tugaskan nanti --</option>
                   {pics.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} — {BRANCH_LABELS[p.branch ?? "BANDUNG"]}
+                      {p.name} — {getBranchLabel(p.branch ?? "BANDUNG")}
                     </option>
                   ))}
                 </select>

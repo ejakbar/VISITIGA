@@ -8,6 +8,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { MailModule } from './mail/mail.module';
 import { EventsModule } from './events/events.module';
+import { BranchesModule } from './branches/branches.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -34,6 +35,7 @@ import { RolesGuard } from './common/guards/roles.guard';
     RedisModule,
     MailModule,
     EventsModule,
+    BranchesModule,
     AuthModule,
     UsersModule,
     UploadsModule,

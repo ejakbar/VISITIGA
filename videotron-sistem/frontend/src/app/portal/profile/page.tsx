@@ -19,7 +19,7 @@ import {
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
 import { resolveBackendMediaUrl } from "@/lib/api";
-import { BRANCH_LABELS, getRoleDashboardPath, type UserRole } from "@/lib/auth";
+import { getRoleDashboardPath, type UserRole } from "@/lib/auth";
 import {
   changeOwnPassword,
   uploadOwnProfileAvatar,
@@ -36,7 +36,7 @@ const cardClass =
   "rounded-2xl bg-white p-5 ring-1 ring-slate-900/[0.06] shadow-[0_2px_10px_-4px_rgba(20,28,39,0.05)]";
 
 function ProfileSettingsContent() {
-  const { user, updateUser } = usePortalContext();
+  const { user, updateUser, getBranchLabel } = usePortalContext();
 
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
@@ -276,7 +276,7 @@ function ProfileSettingsContent() {
                   <span>PENEMPATAN / CABANG</span>
                 </p>
                 <p className="mt-1 text-xs font-bold text-[#141c27]">
-                  {BRANCH_LABELS[user.branch ?? "BANDUNG"]}
+                  {getBranchLabel(user.branch ?? "BANDUNG")}
                 </p>
               </div>
 

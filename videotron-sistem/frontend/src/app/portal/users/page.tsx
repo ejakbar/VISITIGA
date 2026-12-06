@@ -32,12 +32,7 @@ import { PortalShell, usePortalContext } from "@/components/portal/portal-shell"
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { KebabMenu } from "@/components/ui/kebab-menu";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
-import {
-  BRANCH_LABELS,
-  BRANCH_OPTIONS,
-  type Branch,
-  type UserRole,
-} from "@/lib/auth";
+import { type Branch, type UserRole } from "@/lib/auth";
 import {
   changePortalUserPassword,
   createPortalUser,
@@ -86,7 +81,7 @@ const ROLE_BADGE_MAP: Record<
 const PAGE_SIZE = 10;
 
 function UsersManagementContent() {
-  const { lastEvent } = usePortalContext();
+  const { lastEvent, branchOptions, getBranchLabel } = usePortalContext();
   const [users, setUsers] = useState<PortalUserDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -357,7 +352,7 @@ function UsersManagementContent() {
             onChange={setBranchFilter}
             options={[
               { value: "ALL", label: "Semua Cabang", icon: MapPin },
-              ...BRANCH_OPTIONS.map((b) => ({
+              ...branchOptions.map((b) => ({
                 value: b.value,
                 label: b.label,
                 icon: MapPin,
@@ -441,7 +436,7 @@ function UsersManagementContent() {
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#f8f9ff] px-2 py-0.5 text-[11px] font-semibold text-[#141c27] ring-1 ring-slate-900/[0.06]">
                           <MapPin className="h-3 w-3 text-[#f25f22]" />
                           <span>
-                            {BRANCH_LABELS[u.branch ?? "BANDUNG"]}
+                            {getBranchLabel(u.branch ?? "BANDUNG")}
                           </span>
                         </span>
                       </td>
@@ -683,7 +678,7 @@ function UsersManagementContent() {
                   Penempatan Cabang *
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  {BRANCH_OPTIONS.map((b) => {
+                  {branchOptions.map((b) => {
                     const active = branch === b.value;
                     return (
                       <button

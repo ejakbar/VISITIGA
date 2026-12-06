@@ -1,9 +1,9 @@
 import { API_BASE_URL } from "@/lib/api";
 
 export type UserRole = "SUPER_ADMIN" | "ADMIN" | "GUDANG" | "PIC";
-export type Branch = "BANDUNG" | "JAKARTA" | "YOGYAKARTA" | "SURABAYA";
+export type Branch = string;
 
-export const BRANCH_LABELS: Record<Branch, string> = {
+export const BRANCH_LABELS: Record<string, string> = {
   BANDUNG: "Bandung (Pusat)",
   JAKARTA: "Jakarta",
   YOGYAKARTA: "Yogyakarta",
@@ -16,6 +16,26 @@ export const BRANCH_OPTIONS: ReadonlyArray<{ value: Branch; label: string }> = [
   { value: "YOGYAKARTA", label: "Yogyakarta" },
   { value: "SURABAYA", label: "Surabaya" },
 ];
+
+export function formatBranchLabel(
+  code?: string | null,
+  branches?: ReadonlyArray<{ code: string; name: string; city?: string | null }>,
+): string {
+  if (!code) return "-";
+  const normalized = code.trim().toUpperCase();
+  const matched = branches?.find((b) => b.code.toUpperCase() === normalized);
+  if (matched) {
+    return matched.name.replace(/^Cabang\s+/i, "");
+  }
+  if (BRANCH_LABELS[normalized]) {
+    return BRANCH_LABELS[normalized];
+  }
+  return normalized
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+    .join(" ");
+}
 
 export interface AuthUser {
   id: string;

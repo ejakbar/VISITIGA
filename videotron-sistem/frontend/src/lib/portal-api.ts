@@ -810,10 +810,15 @@ export function fetchCmsPortfolios() {
 
 export function createCmsPortfolio(payload: {
   title: string;
+  category?: string;
+  sectorLabel?: string;
+  specBadge?: string;
   clientName?: string;
   location?: string;
   description: string;
   imageUrl: string;
+  isFeatured?: boolean;
+  displayOrder?: number;
   completedAt?: string;
 }) {
   return portalJson<PortfolioProjectDto>("/cms/portfolios", {
@@ -826,10 +831,15 @@ export function updateCmsPortfolio(
   id: string,
   payload: Partial<{
     title: string;
+    category: string;
+    sectorLabel: string;
+    specBadge: string;
     clientName: string;
     location: string;
     description: string;
     imageUrl: string;
+    isFeatured: boolean;
+    displayOrder: number;
     completedAt: string;
   }>,
 ) {
@@ -841,6 +851,80 @@ export function updateCmsPortfolio(
 
 export function deleteCmsPortfolio(id: string) {
   return portalJson<{ deleted?: boolean }>(`/cms/portfolios/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// ==========================================
+// BRANCH OFFICES (LOKASI KANTOR CABANG)
+// ==========================================
+export interface BranchOfficeDto {
+  id: string;
+  code: string;
+  name: string;
+  city: string | null;
+  address: string | null;
+  phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  isHeadOffice: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  usage?: {
+    users: number;
+    inventoryItems: number;
+    tickets: number;
+  };
+}
+
+export function fetchBranches(includeInactive = false) {
+  const qs = includeInactive ? "?includeInactive=true" : "";
+  return portalJson<BranchOfficeDto[]>(`/branches${qs}`);
+}
+
+export function fetchBranchesForManagement() {
+  return portalJson<BranchOfficeDto[]>("/branches/manage");
+}
+
+export function createBranchOffice(payload: {
+  code?: string;
+  name: string;
+  city?: string;
+  address?: string;
+  phone?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  isHeadOffice?: boolean;
+  isActive?: boolean;
+}) {
+  return portalJson<BranchOfficeDto>("/branches", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBranchOffice(
+  id: string,
+  payload: Partial<{
+    name: string;
+    city: string;
+    address: string;
+    phone: string;
+    latitude: number | null;
+    longitude: number | null;
+    isHeadOffice: boolean;
+    isActive: boolean;
+  }>,
+) {
+  return portalJson<BranchOfficeDto>(`/branches/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBranchOffice(id: string) {
+  return portalJson<{ deleted?: boolean; id: string }>(`/branches/${id}`, {
     method: "DELETE",
   });
 }

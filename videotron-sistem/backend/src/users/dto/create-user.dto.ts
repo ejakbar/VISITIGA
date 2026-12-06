@@ -1,4 +1,4 @@
-import { Branch, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 import {
   IsEmail,
   IsEnum,
@@ -32,8 +32,6 @@ export class CreateUserDto {
   role?: Role;
 
   @IsOptional()
-  @IsEnum(Branch, {
-    message: 'Cabang harus salah satu dari BANDUNG, JAKARTA, YOGYAKARTA, atau SURABAYA.',
-  })
-  branch?: Branch;
+  @IsString({ message: 'Kode cabang harus berupa teks.' })
+  branch?: string;
 }

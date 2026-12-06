@@ -12,9 +12,44 @@ Format pencatatan mengacu pada prinsip [Keep a Changelog](https://keepachangelog
 ---
 
 ## [Unreleased]
-> Antrean pekerjaan berikutnya sesuai Roadmap **Phase 2 (Bagian 3 — Internal Dashboard Gudang & NOC)**:
-- Dashboard Internal berbasis RBAC (`ADMIN`, `GUDANG`, `PIC`) dengan notifikasi real-time Socket.io.
-- Halaman NOC Peta Indonesia, Live CCTV Player, One-Click RustDesk Remote, Manajemen Tiket Foto Wajib, serta Manajemen Gudang & Unduh Laporan `.xlsx`/`.pdf` (menyesuaikan frame Figma `7:*`, `8:*`, dan `11:*`).
+> Antrean pengembangan lanjutan:
+- Integrasi direktori lokasi cabang dinamis ke halaman publik `/contact`.
+- Audit & pengujian *end-to-end* skenario penuh lintas role (`SUPER_ADMIN`, `ADMIN`, `GUDANG`, `PIC`).
+
+---
+
+## [0.5.0] - 2026-12-05 — Manajemen Lokasi Kantor Cabang Dinamis
+
+### Added
+- **[Database / `BranchOffice` Model]** Mengganti `enum Branch` statis menjadi model `BranchOffice` (`code`, `name`, `city`, `address`, `phone`, `latitude`, `longitude`, `isHeadOffice`, `isActive`) di `backend/prisma/schema.prisma`, serta menambahkan *seed* 4 kantor cabang awal (`BANDUNG`, `JAKARTA`, `YOGYAKARTA`, `SURABAYA`) di `backend/prisma/seed.ts`.
+- **[Backend / `BranchesModule`]** Menambahkan modul global `backend/src/branches/branches.module.ts` (`BranchesService` dengan auto-seed `OnModuleInit` + `BranchesController`):
+  - Endpoint `GET /branches`, `GET /branches/manage` (dilengkapi ringkasan jumlah akun staf, SKU gudang, dan tiket per cabang), `GET /branches/:id`, `POST /branches`, `PATCH /branches/:id`, dan `DELETE /branches/:id` (khusus `SUPER_ADMIN`).
+  - Memancarkan event WebSocket `data.changed` (`entity: "branch"`) setiap ada penambahan, pembaruan, atau penghapusan kantor cabang.
+- **[Frontend / Halaman `/portal/branches`]** Menambahkan halaman manajemen **Kantor Cabang** (`frontend/src/app/portal/branches/page.tsx`) pada grup navigasi `ADMINISTRASI` khusus `SUPER_ADMIN`:
+  - Daftar kartu cabang beserta status aktif/pusat, kode cabang otomatis/kustom, detail alamat & telepon, serta jumlah staf/SKU/tiket yang terhubung.
+  - Modal tambah & edit cabang dengan pemilih titik koordinat peta interaktif (`NocLocationPickerMap`), pencarian alamat/kota via OpenStreetMap Nominatim, dan deteksi koordinat GPS perangkat.
+  - Kontrol aktifkan/nonaktifkan cabang dan proteksi penghapusan agar cabang pusat atau cabang yang masih memiliki data terikat tidak terhapus sembarangan.
+- **[Frontend / Branch API & Context]** Menambahkan client CRUD cabang (`fetchBranches`, `fetchBranchesForManagement`, `createBranchOffice`, `updateBranchOffice`, `deleteBranchOffice`) di `frontend/src/lib/portal-api.ts`, helper `formatBranchLabel` di `frontend/src/lib/auth.ts`, serta state sinkron `branches`, `branchOptions`, `getBranchLabel`, dan auto-refresh WebSocket di `PortalContext` (`frontend/src/components/portal/portal-shell.tsx`).
+
+### Changed
+- **[Backend / Validasi Cabang Dinamis]** Mengganti tipe `Branch` enum menjadi `string` dan menerapkan validasi kode cabang dinamis melalui `BranchesService.assertValidBranchCode` pada `current-user.decorator.ts`, `create-user.dto.ts`, `users.controller.ts`, `users.service.ts`, `warehouse.module.ts`, `tickets.module.ts`, dan `service-orders.module.ts`.
+- **[Frontend / Sinkronisasi Dropdown & Label Cabang]** Menghubungkan seluruh tampilan cabang ke `usePortalContext()` pada `portal-shell.tsx`, `portal/users/page.tsx`, `portal/profile/page.tsx`, `portal/tickets/page.tsx`, `portal/tickets/new/page.tsx`, `components/portal/warehouse-views.tsx`, dan *preset* koordinat cabang cepat di `portal/noc/sites/new/page.tsx`.
+
+---
+
+## [0.4.0] - 2026-12-04 — Phase 2 (Bagian 3): Portal Internal RBAC, NOC/CCTV/Tiket, Gudang, CMS & Pengaturan Profil
+
+### Added
+- **[Frontend / Portal Internal RBAC]** Membangun `PortalShell` (`frontend/src/components/portal/portal-shell.tsx`) dengan navigasi berbasis peran (`SUPER_ADMIN`, `ADMIN`, `GUDANG`, `PIC`), notifikasi *real-time* Socket.io (`notification` & `data.changed`), serta rute portal terpadu:
+  - Dashboard per role (`/portal/super-admin`, `/portal/admin`, `/portal/gudang`, `/portal/pic`).
+  - **NOC & Pemetaan**: `/portal/noc`, `/portal/noc/[id]`, `/portal/noc/sites`, `/portal/noc/sites/new` lengkap dengan peta Indonesia Leaflet (`noc-indonesia-map.tsx`), pemilih lokasi (`noc-location-picker-map.tsx`), pemutar Live CCTV HLS (`cctv-hls-player.tsx`), dan aksi RustDesk.
+  - **Servis & Tiket Lapangan**: `/portal/service-requests`, `/portal/service-requests/[id]`, `/portal/tickets`, `/portal/tickets/new`, dan `/portal/tickets/[id]`.
+  - **Gudang & Laporan**: `/portal/warehouse` (`master`, `movements`, `opname`, `reports`) melalui `warehouse-views.tsx` dengan cetak laporan dokumen & unduh Excel/PDF.
+  - **CMS & Manajemen Akun**: `/portal/cms` dan `/portal/users` (pengelolaan pengguna, peran, penempatan cabang, kata sandi, dan buka blokir lockout).
+- **[Frontend / Halaman Profil & Dropdown Akun]** Menambahkan halaman pengaturan akun mandiri di `/portal/profile` (`frontend/src/app/portal/profile/page.tsx`) yang menampilkan data diri (nama, username, email 2FA, penempatan cabang, peran), unggah foto profil, dan ubah kata sandi, serta menempatkan menu dropdown profil ringkas (nama, `@username`, tautan *Setting*, dan *Logout*) di header portal.
+
+### Changed
+- **[Frontend / Tipografi]** Menggunakan font `Plus Jakarta Sans` pada `frontend/src/app/layout.tsx` sebagai jenis huruf utama antarmuka.
 
 ---
 

@@ -31,11 +31,7 @@ import {
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { KebabMenu, type KebabMenuItem } from "@/components/ui/kebab-menu";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
-import {
-  BRANCH_LABELS,
-  BRANCH_OPTIONS,
-  type Branch,
-} from "@/lib/auth";
+import { type Branch } from "@/lib/auth";
 import {
   createWarehouseItem,
   createWarehouseMovement,
@@ -164,7 +160,7 @@ function TablePaginationBar({
 }
 
 export function WarehouseView({ section }: { section: WarehouseSection }) {
-  const { user, lastEvent } = usePortalContext();
+  const { user, lastEvent, branchOptions, getBranchLabel } = usePortalContext();
   const meta = SECTION_META[section];
   const isSuperAdmin = user.role === "SUPER_ADMIN";
 
@@ -525,7 +521,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
             {!isSuperAdmin && user.branch && (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4ef] px-2.5 py-0.5 text-[11px] font-bold text-[#f25f22]">
                 <MapPin className="h-3 w-3" />
-                <span>Cabang {BRANCH_LABELS[user.branch]}</span>
+                <span>Cabang {getBranchLabel(user.branch)}</span>
               </span>
             )}
           </div>
@@ -542,7 +538,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
               onChange={setBranchFilter}
               options={[
                 { value: "ALL", label: "Semua Cabang", icon: MapPin },
-                ...BRANCH_OPTIONS.map((b) => ({
+                ...branchOptions.map((b) => ({
                   value: b.value,
                   label: b.label,
                   icon: MapPin,
@@ -1596,7 +1592,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                   onChange={(e) => setItemBranch(e.target.value as Branch)}
                   className={inputClass}
                 >
-                  {BRANCH_OPTIONS.map((b) => (
+                  {branchOptions.map((b) => (
                     <option key={b.value} value={b.value}>
                       {b.label}
                     </option>
@@ -1692,9 +1688,9 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                 isSuperAdmin
                   ? branchFilter === "ALL"
                     ? "Semua Cabang"
-                    : BRANCH_LABELS[branchFilter]
+                    : getBranchLabel(branchFilter)
                   : user.branch
-                    ? BRANCH_LABELS[user.branch]
+                    ? getBranchLabel(user.branch)
                     : "Bandung (Pusat)"
               }
             />
@@ -1868,7 +1864,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                   roleLabel: "Kepala / Staf Gudang",
                   nameLabel: user.name,
                   titleLabel: user.branch
-                    ? `Gudang ${BRANCH_LABELS[user.branch]}`
+                    ? `Gudang ${getBranchLabel(user.branch)}`
                     : "Divisi Gudang",
                 },
                 {
@@ -1888,9 +1884,9 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                 isSuperAdmin
                   ? branchFilter === "ALL"
                     ? "Semua Cabang"
-                    : BRANCH_LABELS[branchFilter]
+                    : getBranchLabel(branchFilter)
                   : user.branch
-                    ? BRANCH_LABELS[user.branch]
+                    ? getBranchLabel(user.branch)
                     : "Bandung (Pusat)"
               }
             />
@@ -1959,7 +1955,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                   roleLabel: "Kepala / Staf Gudang",
                   nameLabel: user.name,
                   titleLabel: user.branch
-                    ? `Gudang ${BRANCH_LABELS[user.branch]}`
+                    ? `Gudang ${getBranchLabel(user.branch)}`
                     : "Divisi Gudang",
                 },
                 {

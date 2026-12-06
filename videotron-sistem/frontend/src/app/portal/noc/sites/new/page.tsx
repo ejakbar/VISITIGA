@@ -66,7 +66,24 @@ const cardClass =
 
 function NewNocSiteContent() {
   const router = useRouter();
-  const { user } = usePortalContext();
+  const { user, branches, getBranchLabel } = usePortalContext();
+
+  const branchPresets =
+    branches.filter(
+      (b) => typeof b.latitude === "number" && typeof b.longitude === "number",
+    ).length > 0
+      ? branches
+          .filter(
+            (b): b is typeof b & { latitude: number; longitude: number } =>
+              typeof b.latitude === "number" && typeof b.longitude === "number",
+          )
+          .map((b) => ({
+            label: getBranchLabel(b.code),
+            cityLabel: b.city || b.address || getBranchLabel(b.code),
+            lat: b.latitude,
+            lng: b.longitude,
+          }))
+      : BRANCH_PRESETS;
 
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
@@ -256,7 +273,7 @@ function NewNocSiteContent() {
             <span className="text-[11px] font-semibold text-[#555d68]">
               Cabang cepat:
             </span>
-            {BRANCH_PRESETS.map((preset) => (
+            {branchPresets.map((preset) => (
               <button
                 key={preset.label}
                 type="button"

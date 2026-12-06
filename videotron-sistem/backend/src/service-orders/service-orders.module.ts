@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  Branch,
   Role,
   ServiceOrderStatus,
   TicketStatus,
@@ -240,7 +239,7 @@ export class ServiceOrdersService {
       );
     }
 
-    let assignedBranch: Branch = Branch.BANDUNG;
+    let assignedBranch = 'BANDUNG';
     if (dto.picId) {
       const picUser = await this.prisma.user.findUnique({
         where: { id: dto.picId },

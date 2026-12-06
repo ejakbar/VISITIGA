@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Suspense,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -17,6 +18,7 @@ import {
   ArrowLeftRight,
   Bell,
   Box,
+  Building2,
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
@@ -35,8 +37,9 @@ import {
 } from "lucide-react";
 import { resolveBackendMediaUrl } from "@/lib/api";
 import {
-  BRANCH_LABELS,
+  BRANCH_OPTIONS,
   fetchAuthenticatedProfile,
+  formatBranchLabel,
   getRoleDashboardPath,
   getRoleLoginPath,
   getStoredSession,
@@ -45,6 +48,7 @@ import {
   type AuthUser,
   type UserRole,
 } from "@/lib/auth";
+import { fetchBranches, type BranchOfficeDto } from "@/lib/portal-api";
 import { getRealtimeSocket } from "@/lib/socket";
 
 export interface RealtimeNotification {
@@ -65,6 +69,10 @@ interface PortalContextValue {
   lastEvent: RealtimeNotification | null;
   markAllRead: () => void;
   updateUser: (nextUser: AuthUser) => void;
+  branches: BranchOfficeDto[];
+  branchOptions: ReadonlyArray<{ value: string; label: string }>;
+  getBranchLabel: (code?: string | null) => string;
+  refreshBranches: () => Promise<void>;
 }
 
 const PortalContext = createContext<PortalContextValue | null>(null);
@@ -194,6 +202,12 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Pengguna & Peran",
         href: "/portal/users",
         icon: Users,
+        roles: ["SUPER_ADMIN"],
+      },
+      {
+        label: "Kantor Cabang",
+        href: "/portal/branches",
+        icon: Building2,
         roles: ["SUPER_ADMIN"],
       },
     ],
@@ -399,6 +413,29 @@ export function PortalShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const [branches, setBranches] = useState<BranchOfficeDto[]>([]);
+
+  const refreshBranches = useCallback(async () => {
+    try {
+      const list = await fetchBranches(false);
+      setBranches(list);
+    } catch {
+      // Gunakan fallback BRANCH_OPTIONS jika gagal memuat daftar cabang
+    }
+  }, []);
+
+  const branchOptions = useMemo(() => {
+    if (branches.length === 0) return BRANCH_OPTIONS;
+    return branches.map((b) => ({
+      value: b.code,
+      label: formatBranchLabel(b.code, branches),
+    }));
+  }, [branches]);
+
+  const getBranchLabel = useCallback(
+    (code?: string | null) => formatBranchLabel(code, branches),
+    [branches],
+  );
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -439,6 +476,7 @@ export function PortalShell({
 
       setUser(freshProfile);
       setChecking(false);
+      void refreshBranches();
 
       const socket = getRealtimeSocket({
         role: freshProfile.role,
@@ -474,6 +512,9 @@ export function PortalShell({
         action?: string;
         timestamp?: string;
       }) => {
+        if (payload?.entity === "branch") {
+          void refreshBranches();
+        }
         setLastEvent({
           id: payload?.id ?? `sync-${Date.now()}`,
           event: `data.changed:${payload?.entity ?? "all"}:${payload?.action ?? "update"}`,
@@ -519,7 +560,7 @@ export function PortalShell({
       mounted = false;
       cleanupSocket?.();
     };
-  }, [router]);
+  }, [router, refreshBranches]);
 
   useEffect(() => {
     if (!toastEvent) return;
@@ -660,6 +701,10 @@ export function PortalShell({
         lastEvent,
         markAllRead,
         updateUser,
+        branches,
+        branchOptions,
+        getBranchLabel,
+        refreshBranches,
       }}
     >
       <div className="flex min-h-screen bg-[#f8f9ff] text-[#141c27] print:block print:bg-white">
@@ -786,7 +831,7 @@ export function PortalShell({
                     </p>
                     <p className="text-[10px] leading-tight text-[#555d68]">
                       {ROLE_LABELS[user.role]}
-                      {user.branch ? ` · ${BRANCH_LABELS[user.branch]}` : ""}
+                      {user.branch ? ` · ${getBranchLabel(user.branch)}` : ""}
                     </p>
                   </div>
                 </button>
