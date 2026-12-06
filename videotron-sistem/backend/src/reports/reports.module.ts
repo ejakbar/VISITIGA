@@ -14,6 +14,8 @@ import PDFDocument from 'pdfkit';
 import { Roles } from '../common/decorators/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
+export type ReportCategory = 'all' | 'orders' | 'tickets' | 'movements';
+
 export function resolveReportPeriod(month?: number, year?: number) {
   const now = new Date();
   const targetMonth =
@@ -35,6 +37,14 @@ export function resolveReportPeriod(month?: number, year?: number) {
   return { targetMonth, targetYear, startDate, endDate, label };
 }
 
+export function normalizeReportCategory(category?: string): ReportCategory {
+  const clean = category?.trim().toLowerCase();
+  if (clean === 'orders' || clean === 'tickets' || clean === 'movements') {
+    return clean;
+  }
+  return 'all';
+}
+
 function formatRupiah(value?: number | null): string {
   if (!value || !Number.isFinite(value)) return 'Rp 0';
   return `Rp ${Math.round(value).toLocaleString('id-ID')}`;
@@ -45,6 +55,20 @@ function normalizeBranchQuery(branch?: string): string | undefined {
   if (!cleaned || cleaned === 'ALL' || cleaned === 'SEMUA') return undefined;
   return cleaned;
 }
+
+const CATEGORY_FILENAME_PREFIX: Record<ReportCategory, string> = {
+  all: 'Laporan-Bulanan-VISITIGA',
+  orders: 'Laporan-Pengajuan-Servis-VISITIGA',
+  tickets: 'Laporan-Tiket-NOC-VISITIGA',
+  movements: 'Laporan-Mutasi-Gudang-VISITIGA',
+};
+
+const CATEGORY_PDF_TITLE: Record<ReportCategory, string> = {
+  all: 'PT VISITIGA MEDIA — LAPORAN BULANAN OPERASIONAL & SERVIS',
+  orders: 'PT VISITIGA MEDIA — LAPORAN BULANAN PENGAJUAN SERVIS KLIEN',
+  tickets: 'PT VISITIGA MEDIA — LAPORAN BULANAN TIKET SERVIS & NOC',
+  movements: 'PT VISITIGA MEDIA — LAPORAN BULANAN MUTASI STOK GUDANG',
+};
 
 @Injectable()
 export class ReportsService {
@@ -275,80 +299,28 @@ export class ReportsService {
     };
   }
 
-  async generateExecutiveExcelBuffer(
-    month?: number,
-    year?: number,
-    branch?: string,
-  ): Promise<{ buffer: Buffer; filename: string }> {
-    const report = await this.buildExecutiveMonthlyReport(month, year, branch);
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'VISITIGA MEDIA Portal';
-    workbook.created = new Date();
-
-    // Sheet 1: Ringkasan Eksekutif
-    const summarySheet = workbook.addWorksheet('Ringkasan Eksekutif');
-    summarySheet.columns = [
-      { header: 'Kategori / Metrik', key: 'metric', width: 38 },
+  private appendSummaryRows(
+    workbook: ExcelJS.Workbook,
+    sheetName: string,
+    rows: Array<{ metric: string; value: string | number; note: string }>,
+  ) {
+    const sheet = workbook.addWorksheet(sheetName);
+    sheet.columns = [
+      { header: 'Kategori / Metrik', key: 'metric', width: 40 },
       { header: 'Nilai', key: 'value', width: 28 },
-      { header: 'Keterangan', key: 'note', width: 42 },
+      { header: 'Keterangan', key: 'note', width: 46 },
     ];
-    summarySheet.getRow(1).font = { bold: true };
-    summarySheet.addRows([
-      {
-        metric: 'Periode Laporan',
-        value: report.period.label,
-        note: `Filter Cabang: ${report.branchFilter}`,
-      },
-      {
-        metric: 'Total Pengajuan Servis Klien',
-        value: report.summary.serviceOrders.total,
-        note: `Pending: ${report.summary.serviceOrders.pending}, Disetujui: ${report.summary.serviceOrders.approved}, Selesai: ${report.summary.serviceOrders.completed}`,
-      },
-      {
-        metric: 'Total Nilai Estimasi Servis (Disetujui + Selesai)',
-        value: formatRupiah(report.summary.serviceOrders.totalEstimatedRevenue),
-        note: `Terealisasi (Completed): ${formatRupiah(report.summary.serviceOrders.completedRevenue)}`,
-      },
-      {
-        metric: 'Total Tiket Servis & NOC',
-        value: report.summary.tickets.total,
-        note: `Selesai: ${report.summary.tickets.resolved}, Proses: ${report.summary.tickets.inProgress}, Terbuka: ${report.summary.tickets.open}`,
-      },
-      {
-        metric: 'Verifikasi Tiket oleh Admin/Super Admin',
-        value: `${report.summary.tickets.verified} Terverifikasi`,
-        note: `Menunggu: ${report.summary.tickets.pendingVerification}, Revisi: ${report.summary.tickets.needsRevision}`,
-      },
-      {
-        metric: 'Status Site NOC Videotron',
-        value: `${report.summary.noc.normalSites}/${report.summary.noc.totalSites} Normal`,
-        note: `Perlu Perhatian: ${report.summary.noc.attentionSites}`,
-      },
-      {
-        metric: 'Mutasi Stok Gudang',
-        value: `${report.summary.warehouse.movementCount} Transaksi`,
-        note: `Masuk: +${report.summary.warehouse.totalIn}, Keluar Servis: -${report.summary.warehouse.totalServiceOut}, Rusak: -${report.summary.warehouse.totalDamagedOut}`,
-      },
-    ]);
+    sheet.getRow(1).font = { bold: true };
+    sheet.addRows(rows);
+    return sheet;
+  }
 
-    summarySheet.addRow({});
-    const branchTitleRow = summarySheet.addRow({
-      metric: 'REKAP OPERASIONAL PER CABANG',
-      value: 'Tiket (Selesai / Total)',
-      note: 'Pemakaian Sparepart & Mutasi',
-    });
-    branchTitleRow.font = { bold: true };
-    for (const row of report.branchBreakdown) {
-      summarySheet.addRow({
-        metric: `${row.branchName} (${row.branch})`,
-        value: `${row.resolvedCount} / ${row.ticketCount} tiket (${row.verifiedCount} verified)`,
-        note: `Sparepart Servis: ${row.serviceOutQty} unit (${row.movementCount} mutasi)`,
-      });
-    }
-
-    // Sheet 2: Pengajuan Servis Klien
-    const orderSheet = workbook.addWorksheet('Pengajuan Servis Klien');
-    orderSheet.columns = [
+  private appendServiceOrdersSheet(
+    workbook: ExcelJS.Workbook,
+    report: Awaited<ReturnType<ReportsService['buildExecutiveMonthlyReport']>>,
+  ) {
+    const sheet = workbook.addWorksheet('Pengajuan Servis Klien');
+    sheet.columns = [
       { header: 'Tanggal Pengajuan', key: 'createdAt', width: 22 },
       { header: 'Nama Klien', key: 'clientName', width: 24 },
       { header: 'Perusahaan', key: 'companyName', width: 26 },
@@ -359,9 +331,9 @@ export class ReportsService {
       { header: 'PIC Lapangan', key: 'picName', width: 22 },
       { header: 'Keluhan', key: 'issueDescription', width: 42 },
     ];
-    orderSheet.getRow(1).font = { bold: true };
+    sheet.getRow(1).font = { bold: true };
     for (const order of report.serviceOrders) {
-      orderSheet.addRow({
+      sheet.addRow({
         createdAt: new Date(order.createdAt).toLocaleString('id-ID'),
         clientName: order.clientName,
         companyName: order.companyName ?? '-',
@@ -373,10 +345,14 @@ export class ReportsService {
         issueDescription: order.issueDescription,
       });
     }
+  }
 
-    // Sheet 3: Tiket Servis & NOC
-    const ticketSheet = workbook.addWorksheet('Tiket Servis & NOC');
-    ticketSheet.columns = [
+  private appendTicketsSheet(
+    workbook: ExcelJS.Workbook,
+    report: Awaited<ReturnType<ReportsService['buildExecutiveMonthlyReport']>>,
+  ) {
+    const sheet = workbook.addWorksheet('Tiket Servis & NOC');
+    sheet.columns = [
       { header: 'Tanggal Dibuat', key: 'createdAt', width: 22 },
       { header: 'Judul Tiket', key: 'title', width: 34 },
       { header: 'Tipe', key: 'type', width: 18 },
@@ -387,9 +363,9 @@ export class ReportsService {
       { header: 'Site NOC / Klien', key: 'target', width: 28 },
       { header: 'Diverifikasi Oleh', key: 'verifiedBy', width: 22 },
     ];
-    ticketSheet.getRow(1).font = { bold: true };
+    sheet.getRow(1).font = { bold: true };
     for (const t of report.tickets) {
-      ticketSheet.addRow({
+      sheet.addRow({
         createdAt: new Date(t.createdAt).toLocaleString('id-ID'),
         title: t.title,
         type: t.type,
@@ -405,10 +381,14 @@ export class ReportsService {
         verifiedBy: t.verifiedBy?.name ?? '-',
       });
     }
+  }
 
-    // Sheet 4: Mutasi Gudang
-    const moveSheet = workbook.addWorksheet('Mutasi Stok Gudang');
-    moveSheet.columns = [
+  private appendMovementsSheet(
+    workbook: ExcelJS.Workbook,
+    report: Awaited<ReturnType<ReportsService['buildExecutiveMonthlyReport']>>,
+  ) {
+    const sheet = workbook.addWorksheet('Mutasi Stok Gudang');
+    sheet.columns = [
       { header: 'Tanggal', key: 'createdAt', width: 22 },
       { header: 'Cabang', key: 'branch', width: 14 },
       { header: 'SKU', key: 'sku', width: 18 },
@@ -419,9 +399,9 @@ export class ReportsService {
       { header: 'Tiket', key: 'ticketTitle', width: 28 },
       { header: 'Catatan', key: 'notes', width: 34 },
     ];
-    moveSheet.getRow(1).font = { bold: true };
+    sheet.getRow(1).font = { bold: true };
     for (const mv of report.movements) {
-      moveSheet.addRow({
+      sheet.addRow({
         createdAt: new Date(mv.createdAt).toLocaleString('id-ID'),
         branch: mv.item.branch,
         sku: mv.item.sku,
@@ -433,23 +413,324 @@ export class ReportsService {
         notes: mv.notes ?? '-',
       });
     }
+  }
+
+  async generateExecutiveExcelBuffer(
+    month?: number,
+    year?: number,
+    branch?: string,
+    category?: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const report = await this.buildExecutiveMonthlyReport(month, year, branch);
+    const resolvedCategory = normalizeReportCategory(category);
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'VISITIGA MEDIA Portal';
+    workbook.created = new Date();
+
+    const branchLabel =
+      report.branchFilter === 'ALL' ? 'Semua Cabang' : report.branchFilter;
+
+    if (resolvedCategory === 'orders') {
+      this.appendSummaryRows(workbook, 'Ringkasan Servis Klien', [
+        {
+          metric: 'Periode Laporan',
+          value: report.period.label,
+          note: `Filter Cabang: ${branchLabel}`,
+        },
+        {
+          metric: 'Total Pengajuan Servis',
+          value: report.summary.serviceOrders.total,
+          note: `Pending: ${report.summary.serviceOrders.pending} · Disetujui: ${report.summary.serviceOrders.approved} · Selesai: ${report.summary.serviceOrders.completed} · Ditolak: ${report.summary.serviceOrders.rejected}`,
+        },
+        {
+          metric: 'Estimasi Nilai Servis (Disetujui + Selesai)',
+          value: formatRupiah(
+            report.summary.serviceOrders.totalEstimatedRevenue,
+          ),
+          note: `Terealisasi (Completed): ${formatRupiah(report.summary.serviceOrders.completedRevenue)}`,
+        },
+      ]);
+      this.appendServiceOrdersSheet(workbook, report);
+    } else if (resolvedCategory === 'tickets') {
+      const summarySheet = this.appendSummaryRows(
+        workbook,
+        'Ringkasan Tiket & NOC',
+        [
+          {
+            metric: 'Periode Laporan',
+            value: report.period.label,
+            note: `Filter Cabang: ${branchLabel}`,
+          },
+          {
+            metric: 'Total Tiket Servis & NOC',
+            value: report.summary.tickets.total,
+            note: `NOC Internal: ${report.summary.tickets.nocInternal} · Servis Klien: ${report.summary.tickets.clientService}`,
+          },
+          {
+            metric: 'Progres Penyelesaian Tiket',
+            value: `${report.summary.tickets.resolved} Selesai`,
+            note: `Open: ${report.summary.tickets.open} · Progress: ${report.summary.tickets.inProgress}`,
+          },
+          {
+            metric: 'Verifikasi Tiket',
+            value: `${report.summary.tickets.verified} Terverifikasi`,
+            note: `Menunggu: ${report.summary.tickets.pendingVerification} · Revisi: ${report.summary.tickets.needsRevision}`,
+          },
+          {
+            metric: 'Status Infrastruktur Site NOC',
+            value: `${report.summary.noc.normalSites}/${report.summary.noc.totalSites} Normal`,
+            note: `Perlu Perhatian: ${report.summary.noc.attentionSites} · Site Terverifikasi: ${report.summary.noc.verifiedSites}`,
+          },
+        ],
+      );
+      summarySheet.addRow({});
+      const hdr = summarySheet.addRow({
+        metric: 'REKAP TIKET PER CABANG',
+        value: 'Selesai / Total',
+        note: 'Terverifikasi',
+      });
+      hdr.font = { bold: true };
+      for (const row of report.branchBreakdown) {
+        summarySheet.addRow({
+          metric: `${row.branchName} (${row.branch})`,
+          value: `${row.resolvedCount} / ${row.ticketCount}`,
+          note: `${row.verifiedCount} tiket terverifikasi`,
+        });
+      }
+      this.appendTicketsSheet(workbook, report);
+    } else if (resolvedCategory === 'movements') {
+      const summarySheet = this.appendSummaryRows(
+        workbook,
+        'Ringkasan Mutasi Gudang',
+        [
+          {
+            metric: 'Periode Laporan',
+            value: report.period.label,
+            note: `Filter Cabang: ${branchLabel}`,
+          },
+          {
+            metric: 'Total Transaksi Mutasi',
+            value: report.summary.warehouse.movementCount,
+            note: 'Seluruh transaksi stok masuk, keluar servis, rusak, dan opname',
+          },
+          {
+            metric: 'Barang Masuk (IN)',
+            value: `+${report.summary.warehouse.totalIn}`,
+            note: 'Penambahan / restock inventaris',
+          },
+          {
+            metric: 'Pemakaian Servis (SERVICE_PART_OUT)',
+            value: `-${report.summary.warehouse.totalServiceOut}`,
+            note: 'Pengeluaran suku cadang untuk tiket lapangan',
+          },
+          {
+            metric: 'Barang Rusak & Selisih Opname',
+            value: `-${report.summary.warehouse.totalDamagedOut}`,
+            note: `Net Opname: ${report.summary.warehouse.netOpname}`,
+          },
+        ],
+      );
+      summarySheet.addRow({});
+      const hdr = summarySheet.addRow({
+        metric: 'REKAP MUTASI PER CABANG',
+        value: 'Total Transaksi',
+        note: 'Keluar Servis',
+      });
+      hdr.font = { bold: true };
+      for (const row of report.branchBreakdown) {
+        summarySheet.addRow({
+          metric: `${row.branchName} (${row.branch})`,
+          value: `${row.movementCount} mutasi`,
+          note: `Keluar Servis: ${row.serviceOutQty} unit`,
+        });
+      }
+      this.appendMovementsSheet(workbook, report);
+    } else {
+      const summarySheet = this.appendSummaryRows(
+        workbook,
+        'Ringkasan Eksekutif',
+        [
+          {
+            metric: 'Periode Laporan',
+            value: report.period.label,
+            note: `Filter Cabang: ${branchLabel}`,
+          },
+          {
+            metric: 'Total Pengajuan Servis Klien',
+            value: report.summary.serviceOrders.total,
+            note: `Pending: ${report.summary.serviceOrders.pending}, Disetujui: ${report.summary.serviceOrders.approved}, Selesai: ${report.summary.serviceOrders.completed}`,
+          },
+          {
+            metric: 'Total Nilai Estimasi Servis (Disetujui + Selesai)',
+            value: formatRupiah(
+              report.summary.serviceOrders.totalEstimatedRevenue,
+            ),
+            note: `Terealisasi (Completed): ${formatRupiah(report.summary.serviceOrders.completedRevenue)}`,
+          },
+          {
+            metric: 'Total Tiket Servis & NOC',
+            value: report.summary.tickets.total,
+            note: `Selesai: ${report.summary.tickets.resolved}, Proses: ${report.summary.tickets.inProgress}, Terbuka: ${report.summary.tickets.open}`,
+          },
+          {
+            metric: 'Verifikasi Tiket oleh Admin/Super Admin',
+            value: `${report.summary.tickets.verified} Terverifikasi`,
+            note: `Menunggu: ${report.summary.tickets.pendingVerification}, Revisi: ${report.summary.tickets.needsRevision}`,
+          },
+          {
+            metric: 'Status Site NOC Videotron',
+            value: `${report.summary.noc.normalSites}/${report.summary.noc.totalSites} Normal`,
+            note: `Perlu Perhatian: ${report.summary.noc.attentionSites}`,
+          },
+          {
+            metric: 'Mutasi Stok Gudang',
+            value: `${report.summary.warehouse.movementCount} Transaksi`,
+            note: `Masuk: +${report.summary.warehouse.totalIn}, Keluar Servis: -${report.summary.warehouse.totalServiceOut}, Rusak: -${report.summary.warehouse.totalDamagedOut}`,
+          },
+        ],
+      );
+      summarySheet.addRow({});
+      const hdr = summarySheet.addRow({
+        metric: 'REKAP OPERASIONAL PER CABANG',
+        value: 'Tiket (Selesai / Total)',
+        note: 'Pemakaian Sparepart & Mutasi',
+      });
+      hdr.font = { bold: true };
+      for (const row of report.branchBreakdown) {
+        summarySheet.addRow({
+          metric: `${row.branchName} (${row.branch})`,
+          value: `${row.resolvedCount} / ${row.ticketCount} tiket (${row.verifiedCount} verified)`,
+          note: `Sparepart Servis: ${row.serviceOutQty} unit (${row.movementCount} mutasi)`,
+        });
+      }
+      this.appendServiceOrdersSheet(workbook, report);
+      this.appendTicketsSheet(workbook, report);
+      this.appendMovementsSheet(workbook, report);
+    }
 
     const arrayBuf = await workbook.xlsx.writeBuffer();
     const paddedMonth = String(report.period.month).padStart(2, '0');
     return {
       buffer: Buffer.from(arrayBuf),
-      filename: `Laporan-Bulanan-VISITIGA-${report.period.year}-${paddedMonth}.xlsx`,
+      filename: `${CATEGORY_FILENAME_PREFIX[resolvedCategory]}-${report.period.year}-${paddedMonth}.xlsx`,
     };
+  }
+
+  private buildPdfKpiCards(
+    resolvedCategory: ReportCategory,
+    report: Awaited<ReturnType<ReportsService['buildExecutiveMonthlyReport']>>,
+  ) {
+    if (resolvedCategory === 'orders') {
+      return [
+        {
+          title: 'TOTAL PENGAJUAN',
+          value: `${report.summary.serviceOrders.total} Order`,
+          sub: `Menunggu Review: ${report.summary.serviceOrders.pending}`,
+        },
+        {
+          title: 'SEDANG DIPROSES',
+          value: `${report.summary.serviceOrders.approved} Order`,
+          sub: `Ditolak: ${report.summary.serviceOrders.rejected} order`,
+        },
+        {
+          title: 'SERVIS SELESAI',
+          value: `${report.summary.serviceOrders.completed} Order`,
+          sub: 'Tiket lapangan telah dituntaskan',
+        },
+        {
+          title: 'ESTIMASI PENDAPATAN',
+          value: formatRupiah(
+            report.summary.serviceOrders.totalEstimatedRevenue,
+          ),
+          sub: `Terealisasi: ${formatRupiah(report.summary.serviceOrders.completedRevenue)}`,
+        },
+      ];
+    }
+
+    if (resolvedCategory === 'tickets') {
+      return [
+        {
+          title: 'TOTAL TIKET',
+          value: `${report.summary.tickets.total} Tiket`,
+          sub: `NOC: ${report.summary.tickets.nocInternal} | Klien: ${report.summary.tickets.clientService}`,
+        },
+        {
+          title: 'STATUS PENGERJAAN',
+          value: `${report.summary.tickets.resolved} Selesai`,
+          sub: `Open: ${report.summary.tickets.open} | Progress: ${report.summary.tickets.inProgress}`,
+        },
+        {
+          title: 'VERIFIKASI ADMIN',
+          value: `${report.summary.tickets.verified} Verified`,
+          sub: `Pending: ${report.summary.tickets.pendingVerification} | Revisi: ${report.summary.tickets.needsRevision}`,
+        },
+        {
+          title: 'INFRASTRUKTUR NOC',
+          value: `${report.summary.noc.normalSites}/${report.summary.noc.totalSites} Normal`,
+          sub: `Perlu Perhatian: ${report.summary.noc.attentionSites} site`,
+        },
+      ];
+    }
+
+    if (resolvedCategory === 'movements') {
+      return [
+        {
+          title: 'TOTAL TRANSAKSI',
+          value: `${report.summary.warehouse.movementCount} Mutasi`,
+          sub: `Periode: ${report.period.label}`,
+        },
+        {
+          title: 'BARANG MASUK (IN)',
+          value: `+${report.summary.warehouse.totalIn} Unit`,
+          sub: 'Restock & penerimaan gudang',
+        },
+        {
+          title: 'KELUAR SERVIS',
+          value: `-${report.summary.warehouse.totalServiceOut} Unit`,
+          sub: 'Pemakaian suku cadang tiket',
+        },
+        {
+          title: 'RUSAK & OPNAME',
+          value: `-${report.summary.warehouse.totalDamagedOut} Unit`,
+          sub: `Net Opname: ${report.summary.warehouse.netOpname} unit`,
+        },
+      ];
+    }
+
+    return [
+      {
+        title: 'PENGAJUAN SERVIS',
+        value: `${report.summary.serviceOrders.total} Order`,
+        sub: `Selesai: ${report.summary.serviceOrders.completed} | Disetujui: ${report.summary.serviceOrders.approved}`,
+      },
+      {
+        title: 'ESTIMASI PENDAPATAN',
+        value: formatRupiah(report.summary.serviceOrders.totalEstimatedRevenue),
+        sub: `Selesai: ${formatRupiah(report.summary.serviceOrders.completedRevenue)}`,
+      },
+      {
+        title: 'TIKET SERVIS & NOC',
+        value: `${report.summary.tickets.resolved}/${report.summary.tickets.total} Selesai`,
+        sub: `Verified: ${report.summary.tickets.verified} | Pending: ${report.summary.tickets.pendingVerification}`,
+      },
+      {
+        title: 'NOC & MUTASI STOK',
+        value: `${report.summary.noc.normalSites}/${report.summary.noc.totalSites} Site Normal`,
+        sub: `Mutasi: ${report.summary.warehouse.movementCount} (Servis -${report.summary.warehouse.totalServiceOut})`,
+      },
+    ];
   }
 
   async generateExecutivePdfBuffer(
     month?: number,
     year?: number,
     branch?: string,
+    category?: string,
   ): Promise<{ buffer: Buffer; filename: string }> {
     const report = await this.buildExecutiveMonthlyReport(month, year, branch);
+    const resolvedCategory = normalizeReportCategory(category);
     const paddedMonth = String(report.period.month).padStart(2, '0');
-    const filename = `Laporan-Bulanan-VISITIGA-${report.period.year}-${paddedMonth}.pdf`;
+    const filename = `${CATEGORY_FILENAME_PREFIX[resolvedCategory]}-${report.period.year}-${paddedMonth}.pdf`;
 
     const buffer = await new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({
@@ -468,7 +749,7 @@ export class ReportsService {
         .fontSize(15)
         .font('Helvetica-Bold')
         .fillColor('#141c27')
-        .text('PT VISITIGA MEDIA — LAPORAN BULANAN OPERASIONAL & SERVIS', 36, 36);
+        .text(CATEGORY_PDF_TITLE[resolvedCategory], 36, 36);
       doc
         .fontSize(9.5)
         .font('Helvetica')
@@ -485,30 +766,8 @@ export class ReportsService {
         .strokeColor('#f25f22')
         .stroke();
 
-      // Ringkasan KPI Boxes
-      const kpiCards = [
-        {
-          title: 'PENGAJUAN SERVIS',
-          value: `${report.summary.serviceOrders.total} Order`,
-          sub: `Selesai: ${report.summary.serviceOrders.completed} | Disetujui: ${report.summary.serviceOrders.approved}`,
-        },
-        {
-          title: 'ESTIMASI PENDAPATAN',
-          value: formatRupiah(report.summary.serviceOrders.totalEstimatedRevenue),
-          sub: `Selesai: ${formatRupiah(report.summary.serviceOrders.completedRevenue)}`,
-        },
-        {
-          title: 'TIKET SERVIS & NOC',
-          value: `${report.summary.tickets.resolved}/${report.summary.tickets.total} Selesai`,
-          sub: `Verified: ${report.summary.tickets.verified} | Pending: ${report.summary.tickets.pendingVerification}`,
-        },
-        {
-          title: 'NOC & MUTASI STOK',
-          value: `${report.summary.noc.normalSites}/${report.summary.noc.totalSites} Site Normal`,
-          sub: `Mutasi: ${report.summary.warehouse.movementCount} (Servis -${report.summary.warehouse.totalServiceOut})`,
-        },
-      ];
-
+      // Ringkasan KPI Boxes sesuai kelompok aktif
+      const kpiCards = this.buildPdfKpiCards(resolvedCategory, report);
       let cardX = 36;
       const cardY = 88;
       const cardW = 185;
@@ -597,108 +856,171 @@ export class ReportsService {
         cursorY += 19;
       };
 
-      // Bagian 1: Pengajuan Servis Klien
-      drawSectionHeader(
-        `1. Rekap Pengajuan Servis Klien (${report.serviceOrders.length} data)`,
-      );
-      const orderCols = [
-        { text: 'Tanggal', width: 78 },
-        { text: 'Klien / Perusahaan', width: 155 },
-        { text: 'Lokasi', width: 145 },
-        { text: 'Status', width: 75, align: 'center' as const },
-        { text: 'Estimasi Biaya', width: 95, align: 'right' as const },
-        { text: 'PIC & Tiket', width: 175 },
-      ];
-      const drawOrderHeader = () => drawTableHeader(orderCols);
-      drawOrderHeader();
+      const renderOrdersSection = () => {
+        drawSectionHeader(
+          `Rekap Pengajuan Servis Klien (${report.serviceOrders.length} data)`,
+        );
+        const orderCols = [
+          { text: 'Tanggal', width: 78 },
+          { text: 'Klien / Perusahaan', width: 155 },
+          { text: 'Lokasi', width: 145 },
+          { text: 'Status', width: 75, align: 'center' as const },
+          { text: 'Estimasi Biaya', width: 95, align: 'right' as const },
+          { text: 'PIC & Tiket', width: 175 },
+        ];
+        const drawOrderHeader = () => drawTableHeader(orderCols);
+        drawOrderHeader();
 
-      if (report.serviceOrders.length === 0) {
-        doc
-          .font('Helvetica-Oblique')
-          .fontSize(8.5)
-          .fillColor('#64748b')
-          .text('Belum ada pengajuan servis klien pada periode ini.', 42, cursorY + 6);
-        cursorY += 24;
+        if (report.serviceOrders.length === 0) {
+          doc
+            .font('Helvetica-Oblique')
+            .fontSize(8.5)
+            .fillColor('#64748b')
+            .text('Belum ada pengajuan servis klien pada periode ini.', 42, cursorY + 6);
+          cursorY += 24;
+        } else {
+          report.serviceOrders.forEach((order, idx) => {
+            drawTableRow(
+              [
+                {
+                  text: new Date(order.createdAt).toLocaleDateString('id-ID'),
+                  width: 78,
+                },
+                {
+                  text: order.companyName
+                    ? `${order.clientName} (${order.companyName})`
+                    : order.clientName,
+                  width: 155,
+                },
+                { text: order.location, width: 145 },
+                { text: order.status, width: 75, align: 'center' },
+                {
+                  text: order.estimatedPrice
+                    ? formatRupiah(order.estimatedPrice)
+                    : '-',
+                  width: 95,
+                  align: 'right',
+                },
+                {
+                  text: order.ticket
+                    ? `${order.ticket.pic?.name ?? 'Belum ditugaskan'} · ${order.ticket.title}`
+                    : '-',
+                  width: 175,
+                },
+              ],
+              idx,
+              drawOrderHeader,
+            );
+          });
+        }
+        cursorY += 14;
+      };
+
+      const renderTicketsSection = () => {
+        drawSectionHeader(
+          `Rekap Tiket Servis & NOC (${report.tickets.length} data)`,
+        );
+        const ticketCols = [
+          { text: 'Tanggal', width: 74 },
+          { text: 'Judul Tiket', width: 195 },
+          { text: 'Tipe', width: 88 },
+          { text: 'Cabang', width: 72 },
+          { text: 'Status', width: 76, align: 'center' as const },
+          { text: 'Verifikasi', width: 88, align: 'center' as const },
+          { text: 'PIC Teknisi', width: 130 },
+        ];
+        const drawTicketHeader = () => drawTableHeader(ticketCols);
+        drawTicketHeader();
+
+        if (report.tickets.length === 0) {
+          doc
+            .font('Helvetica-Oblique')
+            .fontSize(8.5)
+            .fillColor('#64748b')
+            .text('Belum ada tiket servis maupun NOC pada periode ini.', 42, cursorY + 6);
+          cursorY += 24;
+        } else {
+          report.tickets.forEach((t, idx) => {
+            drawTableRow(
+              [
+                {
+                  text: new Date(t.createdAt).toLocaleDateString('id-ID'),
+                  width: 74,
+                },
+                { text: t.title, width: 195 },
+                { text: t.type, width: 88 },
+                { text: t.branch, width: 72 },
+                { text: t.status, width: 76, align: 'center' },
+                { text: t.verificationStatus, width: 88, align: 'center' },
+                { text: t.pic?.name ?? '-', width: 130 },
+              ],
+              idx,
+              drawTicketHeader,
+            );
+          });
+        }
+        cursorY += 14;
+      };
+
+      const renderMovementsSection = () => {
+        drawSectionHeader(
+          `Rekap Mutasi Stok Gudang (${report.movements.length} transaksi)`,
+        );
+        const moveCols = [
+          { text: 'Tanggal', width: 72 },
+          { text: 'Cabang', width: 65 },
+          { text: 'SKU', width: 86 },
+          { text: 'Nama Barang', width: 145 },
+          { text: 'Tipe Mutasi', width: 105 },
+          { text: 'Qty', width: 42, align: 'right' as const },
+          { text: 'Petugas & Catatan', width: 205 },
+        ];
+        const drawMoveHeader = () => drawTableHeader(moveCols);
+        drawMoveHeader();
+
+        if (report.movements.length === 0) {
+          doc
+            .font('Helvetica-Oblique')
+            .fontSize(8.5)
+            .fillColor('#64748b')
+            .text('Belum ada mutasi stok gudang pada periode ini.', 42, cursorY + 6);
+          cursorY += 24;
+        } else {
+          report.movements.forEach((m, idx) => {
+            drawTableRow(
+              [
+                {
+                  text: new Date(m.createdAt).toLocaleDateString('id-ID'),
+                  width: 72,
+                },
+                { text: m.item.branch, width: 65 },
+                { text: m.item.sku, width: 86 },
+                { text: m.item.name, width: 145 },
+                { text: m.type, width: 105 },
+                { text: String(m.quantity), width: 42, align: 'right' },
+                {
+                  text: `${m.user ? m.user.name : 'System'} · ${m.notes ?? m.ticket?.title ?? '-'}`,
+                  width: 205,
+                },
+              ],
+              idx,
+              drawMoveHeader,
+            );
+          });
+        }
+        cursorY += 14;
+      };
+
+      if (resolvedCategory === 'orders') {
+        renderOrdersSection();
+      } else if (resolvedCategory === 'tickets') {
+        renderTicketsSection();
+      } else if (resolvedCategory === 'movements') {
+        renderMovementsSection();
       } else {
-        report.serviceOrders.forEach((order, idx) => {
-          drawTableRow(
-            [
-              {
-                text: new Date(order.createdAt).toLocaleDateString('id-ID'),
-                width: 78,
-              },
-              {
-                text: order.companyName
-                  ? `${order.clientName} (${order.companyName})`
-                  : order.clientName,
-                width: 155,
-              },
-              { text: order.location, width: 145 },
-              { text: order.status, width: 75, align: 'center' },
-              {
-                text: order.estimatedPrice
-                  ? formatRupiah(order.estimatedPrice)
-                  : '-',
-                width: 95,
-                align: 'right',
-              },
-              {
-                text: order.ticket
-                  ? `${order.ticket.pic?.name ?? 'Belum ditugaskan'} · ${order.ticket.title}`
-                  : '-',
-                width: 175,
-              },
-            ],
-            idx,
-            drawOrderHeader,
-          );
-        });
-      }
-
-      cursorY += 14;
-
-      // Bagian 2: Rekap Tiket Servis & NOC
-      drawSectionHeader(
-        `2. Rekap Tiket Servis & NOC (${report.tickets.length} data)`,
-      );
-      const ticketCols = [
-        { text: 'Tanggal', width: 74 },
-        { text: 'Judul Tiket', width: 195 },
-        { text: 'Tipe', width: 88 },
-        { text: 'Cabang', width: 72 },
-        { text: 'Status', width: 76, align: 'center' as const },
-        { text: 'Verifikasi', width: 88, align: 'center' as const },
-        { text: 'PIC Teknisi', width: 130 },
-      ];
-      const drawTicketHeader = () => drawTableHeader(ticketCols);
-      drawTicketHeader();
-
-      if (report.tickets.length === 0) {
-        doc
-          .font('Helvetica-Oblique')
-          .fontSize(8.5)
-          .fillColor('#64748b')
-          .text('Belum ada tiket servis maupun NOC pada periode ini.', 42, cursorY + 6);
-        cursorY += 24;
-      } else {
-        report.tickets.forEach((t, idx) => {
-          drawTableRow(
-            [
-              {
-                text: new Date(t.createdAt).toLocaleDateString('id-ID'),
-                width: 74,
-              },
-              { text: t.title, width: 195 },
-              { text: t.type, width: 88 },
-              { text: t.branch, width: 72 },
-              { text: t.status, width: 76, align: 'center' },
-              { text: t.verificationStatus, width: 88, align: 'center' },
-              { text: t.pic?.name ?? '-', width: 130 },
-            ],
-            idx,
-            drawTicketHeader,
-          );
-        });
+        renderOrdersSection();
+        renderTicketsSection();
+        renderMovementsSection();
       }
 
       doc.end();
@@ -731,6 +1053,7 @@ export class ReportsController {
     @Query('month') month: string | undefined,
     @Query('year') year: string | undefined,
     @Query('branch') branch: string | undefined,
+    @Query('category') category: string | undefined,
     @Res() res: Response,
   ) {
     const { buffer, filename } =
@@ -738,6 +1061,7 @@ export class ReportsController {
         month ? Number(month) : undefined,
         year ? Number(year) : undefined,
         branch,
+        category,
       );
 
     res.set({
@@ -755,6 +1079,7 @@ export class ReportsController {
     @Query('month') month: string | undefined,
     @Query('year') year: string | undefined,
     @Query('branch') branch: string | undefined,
+    @Query('category') category: string | undefined,
     @Res() res: Response,
   ) {
     const { buffer, filename } =
@@ -762,6 +1087,7 @@ export class ReportsController {
         month ? Number(month) : undefined,
         year ? Number(year) : undefined,
         branch,
+        category,
       );
 
     res.set({

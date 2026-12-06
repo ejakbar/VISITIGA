@@ -58,6 +58,12 @@ const VERIFY_STATUS_STYLE: Record<string, string> = {
   NEEDS_REVISION: "bg-red-50 text-red-700",
 };
 
+const TAB_LABEL_MAP: Record<ReportTab, string> = {
+  orders: "Pengajuan Servis Klien",
+  tickets: "Tiket Servis & NOC",
+  movements: "Mutasi Stok Gudang",
+};
+
 type ReportTab = "orders" | "tickets" | "movements";
 
 export function MonthlyReportsView() {
@@ -152,6 +158,7 @@ export function MonthlyReportsView() {
         format,
         reportMonth,
         branchFilter === "ALL" ? undefined : branchFilter,
+        activeTab,
       );
     } catch (err) {
       setError(
@@ -257,6 +264,9 @@ export function MonthlyReportsView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg bg-[#fff4ef] px-2.5 py-1 text-[11px] font-semibold text-[#f25f22]">
+            Kelompok: {TAB_LABEL_MAP[activeTab]}
+          </span>
           <button
             type="button"
             onClick={() => window.print()}
@@ -761,16 +771,16 @@ export function MonthlyReportsView() {
         </div>
       )}
 
-      {/* Tampilan Formal A4 Print */}
+      {/* Tampilan Formal A4 Print sesuai kelompok aktif */}
       {report && (
         <div className="hidden space-y-5 print:block print:text-black">
           <div className="flex items-start justify-between border-b-2 border-[#f25f22] pb-3">
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#f25f22]">
-                PT VISITIGA MEDIA — LAPORAN BULANAN EKSEKUTIF
+                PT VISITIGA MEDIA — LAPORAN BULANAN
               </p>
               <h1 className="text-lg font-extrabold text-[#141c27]">
-                Laporan Operasional, Layanan Servis &amp; NOC
+                Laporan {TAB_LABEL_MAP[activeTab]}
               </h1>
               <p className="text-[11px] text-slate-600">
                 Periode: {report.period.label} · Cabang:{" "}
@@ -785,74 +795,291 @@ export function MonthlyReportsView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 text-xs">
-            <div className="rounded border border-slate-300 p-2.5">
-              <p className="text-[10px] text-slate-500">Pengajuan Servis</p>
-              <p className="font-bold">
-                {report.summary.serviceOrders.total} order (Selesai:{" "}
-                {report.summary.serviceOrders.completed})
-              </p>
-            </div>
-            <div className="rounded border border-slate-300 p-2.5">
-              <p className="text-[10px] text-slate-500">Estimasi Nilai Servis</p>
-              <p className="font-bold">
-                {formatRupiah(
-                  report.summary.serviceOrders.totalEstimatedRevenue,
-                )}
-              </p>
-            </div>
-            <div className="rounded border border-slate-300 p-2.5">
-              <p className="text-[10px] text-slate-500">Tiket Servis &amp; NOC</p>
-              <p className="font-bold">
-                {report.summary.tickets.resolved}/{report.summary.tickets.total}{" "}
-                selesai ({report.summary.tickets.verified} verified)
-              </p>
-            </div>
-            <div className="rounded border border-slate-300 p-2.5">
-              <p className="text-[10px] text-slate-500">Site NOC &amp; Stok</p>
-              <p className="font-bold">
-                {report.summary.noc.normalSites}/{report.summary.noc.totalSites}{" "}
-                normal · {report.summary.warehouse.movementCount} mutasi
-              </p>
-            </div>
-          </div>
+          {activeTab === "orders" && (
+            <>
+              <div className="grid grid-cols-4 gap-3 text-xs">
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Total Pengajuan</p>
+                  <p className="font-bold">{report.summary.serviceOrders.total} order</p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Pending / Proses</p>
+                  <p className="font-bold">
+                    {report.summary.serviceOrders.pending} pending ·{" "}
+                    {report.summary.serviceOrders.approved} proses
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Selesai / Ditolak</p>
+                  <p className="font-bold">
+                    {report.summary.serviceOrders.completed} selesai ·{" "}
+                    {report.summary.serviceOrders.rejected} ditolak
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Estimasi Nilai Servis</p>
+                  <p className="font-bold">
+                    {formatRupiah(
+                      report.summary.serviceOrders.totalEstimatedRevenue,
+                    )}
+                  </p>
+                </div>
+              </div>
 
-          <div>
-            <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase text-[#141c27]">
-              <FileBarChart2 className="h-3.5 w-3.5" />
-              <span>Rekap Pengajuan Servis Klien ({report.serviceOrders.length})</span>
-            </h2>
-            <table className="w-full border-collapse border border-slate-300 text-[10px]">
-              <thead>
-                <tr className="bg-slate-100 text-left">
-                  <th className="border border-slate-300 px-2 py-1.5">Tanggal</th>
-                  <th className="border border-slate-300 px-2 py-1.5">Klien</th>
-                  <th className="border border-slate-300 px-2 py-1.5">Lokasi</th>
-                  <th className="border border-slate-300 px-2 py-1.5">Status</th>
-                  <th className="border border-slate-300 px-2 py-1.5 text-right">
-                    Estimasi
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.serviceOrders.map((o) => (
-                  <tr key={o.id}>
-                    <td className="border border-slate-300 px-2 py-1">
-                      {new Date(o.createdAt).toLocaleDateString("id-ID")}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1">
-                      {o.companyName ? `${o.clientName} (${o.companyName})` : o.clientName}
-                    </td>
-                    <td className="border border-slate-300 px-2 py-1">{o.location}</td>
-                    <td className="border border-slate-300 px-2 py-1">{o.status}</td>
-                    <td className="border border-slate-300 px-2 py-1 text-right">
-                      {o.estimatedPrice ? formatRupiah(o.estimatedPrice) : "-"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              <div>
+                <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase text-[#141c27]">
+                  <FileBarChart2 className="h-3.5 w-3.5" />
+                  <span>
+                    Detail Pengajuan Servis Klien ({filteredOrders.length})
+                  </span>
+                </h2>
+                <table className="w-full border-collapse border border-slate-300 text-[10px]">
+                  <thead>
+                    <tr className="bg-slate-100 text-left">
+                      <th className="border border-slate-300 px-2 py-1.5">Tanggal</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Klien / Perusahaan</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Lokasi</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Status</th>
+                      <th className="border border-slate-300 px-2 py-1.5 text-right">
+                        Estimasi
+                      </th>
+                      <th className="border border-slate-300 px-2 py-1.5">Tiket &amp; PIC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredOrders.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="border border-slate-300 px-2 py-4 text-center text-slate-500"
+                        >
+                          Tidak ada pengajuan servis pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredOrders.map((o) => (
+                        <tr key={o.id}>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {new Date(o.createdAt).toLocaleDateString("id-ID")}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {o.companyName
+                              ? `${o.clientName} (${o.companyName})`
+                              : o.clientName}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {o.location}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {o.status}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1 text-right">
+                            {o.estimatedPrice ? formatRupiah(o.estimatedPrice) : "-"}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {o.ticket
+                              ? `${o.ticket.pic?.name ?? "-"} · ${o.ticket.title}`
+                              : "-"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {activeTab === "tickets" && (
+            <>
+              <div className="grid grid-cols-4 gap-3 text-xs">
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Total Tiket</p>
+                  <p className="font-bold">
+                    {report.summary.tickets.total} tiket (NOC{" "}
+                    {report.summary.tickets.nocInternal} · Klien{" "}
+                    {report.summary.tickets.clientService})
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Status Pengerjaan</p>
+                  <p className="font-bold">
+                    {report.summary.tickets.resolved} selesai ·{" "}
+                    {report.summary.tickets.inProgress} proses
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Verifikasi Admin</p>
+                  <p className="font-bold">
+                    {report.summary.tickets.verified} verified ·{" "}
+                    {report.summary.tickets.needsRevision} revisi
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Site NOC</p>
+                  <p className="font-bold">
+                    {report.summary.noc.normalSites}/{report.summary.noc.totalSites}{" "}
+                    normal
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase text-[#141c27]">
+                  <FileBarChart2 className="h-3.5 w-3.5" />
+                  <span>Detail Tiket Servis &amp; NOC ({filteredTickets.length})</span>
+                </h2>
+                <table className="w-full border-collapse border border-slate-300 text-[10px]">
+                  <thead>
+                    <tr className="bg-slate-100 text-left">
+                      <th className="border border-slate-300 px-2 py-1.5">Tanggal</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Judul Tiket</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Tipe</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Cabang</th>
+                      <th className="border border-slate-300 px-2 py-1.5">PIC</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Status</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Verifikasi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredTickets.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="border border-slate-300 px-2 py-4 text-center text-slate-500"
+                        >
+                          Tidak ada tiket pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTickets.map((t) => (
+                        <tr key={t.id}>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {new Date(t.createdAt).toLocaleDateString("id-ID")}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {t.title}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {t.type}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {getBranchLabel(t.branch)}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {t.pic?.name ?? "-"}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {t.status}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {t.verificationStatus}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {activeTab === "movements" && (
+            <>
+              <div className="grid grid-cols-4 gap-3 text-xs">
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Total Transaksi</p>
+                  <p className="font-bold">
+                    {report.summary.warehouse.movementCount} mutasi
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Barang Masuk (IN)</p>
+                  <p className="font-bold">
+                    +{report.summary.warehouse.totalIn} unit
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Keluar Servis</p>
+                  <p className="font-bold">
+                    -{report.summary.warehouse.totalServiceOut} unit
+                  </p>
+                </div>
+                <div className="rounded border border-slate-300 p-2.5">
+                  <p className="text-[10px] text-slate-500">Rusak &amp; Opname</p>
+                  <p className="font-bold">
+                    -{report.summary.warehouse.totalDamagedOut} unit (Net{" "}
+                    {report.summary.warehouse.netOpname})
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase text-[#141c27]">
+                  <FileBarChart2 className="h-3.5 w-3.5" />
+                  <span>
+                    Detail Mutasi Stok Gudang ({filteredMovements.length})
+                  </span>
+                </h2>
+                <table className="w-full border-collapse border border-slate-300 text-[10px]">
+                  <thead>
+                    <tr className="bg-slate-100 text-left">
+                      <th className="border border-slate-300 px-2 py-1.5">Tanggal</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Cabang</th>
+                      <th className="border border-slate-300 px-2 py-1.5">SKU</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Nama Barang</th>
+                      <th className="border border-slate-300 px-2 py-1.5">Tipe</th>
+                      <th className="border border-slate-300 px-2 py-1.5 text-right">
+                        Qty
+                      </th>
+                      <th className="border border-slate-300 px-2 py-1.5">
+                        Petugas &amp; Catatan
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredMovements.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="border border-slate-300 px-2 py-4 text-center text-slate-500"
+                        >
+                          Tidak ada mutasi stok gudang pada periode ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredMovements.map((m) => (
+                        <tr key={m.id}>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {new Date(m.createdAt).toLocaleDateString("id-ID")}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {getBranchLabel(m.item.branch)}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1 font-mono">
+                            {m.item.sku}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {m.item.name}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {m.type}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1 text-right font-bold">
+                            {m.quantity}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            {m.user ? m.user.name : "System"} ·{" "}
+                            {m.notes ?? m.ticket?.title ?? "-"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -1064,16 +1064,30 @@ export function fetchExecutiveMonthlyReport(monthStr: string, branch?: Branch) {
   );
 }
 
+export type ExecutiveReportCategory = "all" | "orders" | "tickets" | "movements";
+
+const REPORT_DOWNLOAD_PREFIX: Record<ExecutiveReportCategory, string> = {
+  all: "laporan-bulanan-visitiga",
+  orders: "laporan-pengajuan-servis-visitiga",
+  tickets: "laporan-tiket-noc-visitiga",
+  movements: "laporan-mutasi-gudang-visitiga",
+};
+
 export async function downloadExecutiveReportFile(
   format: "excel" | "pdf",
   monthStr: string,
   branch?: Branch,
+  category: ExecutiveReportCategory = "all",
 ): Promise<void> {
   const branchQs =
     branch && branch !== "ALL"
       ? `&branch=${encodeURIComponent(branch)}`
       : "";
-  const endpoint = `/reports/monthly/${format}?${parseMonthYearQuery(monthStr)}${branchQs}`;
+  const categoryQs =
+    category && category !== "all"
+      ? `&category=${encodeURIComponent(category)}`
+      : "";
+  const endpoint = `/reports/monthly/${format}?${parseMonthYearQuery(monthStr)}${branchQs}${categoryQs}`;
   const res = await authenticatedFetch(endpoint);
   if (!res.ok) {
     throw new PortalApiError(
@@ -1083,10 +1097,11 @@ export async function downloadExecutiveReportFile(
   }
   const blob = await res.blob();
   const ext = format === "excel" ? "xlsx" : "pdf";
+  const prefix = REPORT_DOWNLOAD_PREFIX[category] ?? REPORT_DOWNLOAD_PREFIX.all;
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `laporan-bulanan-visitiga-${monthStr}.${ext}`;
+  a.download = `${prefix}-${monthStr}.${ext}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

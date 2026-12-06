@@ -8,7 +8,11 @@ import {
   VerificationStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { ReportsService, resolveReportPeriod } from './reports.module';
+import {
+  normalizeReportCategory,
+  ReportsService,
+  resolveReportPeriod,
+} from './reports.module';
 
 describe('ReportsService (Admin & Super Admin Monthly Reports)', () => {
   let service: ReportsService;
@@ -147,5 +151,51 @@ describe('ReportsService (Admin & Super Admin Monthly Reports)', () => {
     expect(result.summary.noc.attentionSites).toBe(1);
     expect(result.summary.warehouse.totalServiceOut).toBe(4);
     expect(result.branchBreakdown[0]?.ticketCount).toBe(2);
+  });
+
+  it('generates category-specific Excel and PDF outputs cleanly', async () => {
+    prismaMock.serviceOrder.findMany.mockResolvedValue([]);
+    prismaMock.ticket.findMany.mockResolvedValue([]);
+    prismaMock.stockMovement.findMany.mockResolvedValue([
+      {
+        id: 'mv-1',
+        type: MovementType.IN,
+        quantity: 10,
+        notes: 'Restock awal',
+        createdAt: new Date('2026-12-03T12:00:00Z'),
+        item: {
+          id: 'it-1',
+          sku: 'LED-P4',
+          name: 'Modul P4',
+          branch: 'BANDUNG',
+          category: 'SPAREPART_ASSET',
+        },
+        user: { id: 'u3', name: 'Gudang', role: 'GUDANG' },
+        ticket: null,
+      },
+    ]);
+    prismaMock.videotronSite.findMany.mockResolvedValue([]);
+    prismaMock.branchOffice.findMany.mockResolvedValue([]);
+
+    expect(normalizeReportCategory('movements')).toBe('movements');
+    expect(normalizeReportCategory('unknown')).toBe('all');
+
+    const excelRes = await service.generateExecutiveExcelBuffer(
+      12,
+      2026,
+      undefined,
+      'movements',
+    );
+    expect(excelRes.filename).toBe('Laporan-Mutasi-Gudang-VISITIGA-2026-12.xlsx');
+    expect(excelRes.buffer.length).toBeGreaterThan(100);
+
+    const pdfRes = await service.generateExecutivePdfBuffer(
+      12,
+      2026,
+      undefined,
+      'tickets',
+    );
+    expect(pdfRes.filename).toBe('Laporan-Tiket-NOC-VISITIGA-2026-12.pdf');
+    expect(pdfRes.buffer.length).toBeGreaterThan(100);
   });
 });
