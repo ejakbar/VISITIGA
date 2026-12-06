@@ -472,6 +472,11 @@ export class AuthService {
       throw new UnauthorizedException('Pengguna tidak ditemukan.');
     }
 
+    await this.assertNoDifferentActiveBrowserSession(
+      activeAccessToken,
+      user.id,
+    );
+
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
       this.throwLockedException(
         user.lockedUntil,
