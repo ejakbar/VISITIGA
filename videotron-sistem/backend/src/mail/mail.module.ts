@@ -176,23 +176,25 @@ export class MailService {
         'Email webhook mengembalikan halaman HTML/login — pastikan akses Web App Apps Script diset "Anyone".',
       );
     }
-    if (bodyText.trim()) {
-      try {
-        const parsed = JSON.parse(bodyText) as { ok?: boolean; error?: string };
-        if (parsed.ok === false) {
-          throw new Error(
-            `Email webhook error: ${parsed.error ?? 'rejected'}`,
-          );
-        }
-      } catch (err) {
-        if (
-          err instanceof Error &&
-          err.message.startsWith('Email webhook error:')
-        ) {
-          throw err;
-        }
-      }
+    if (!bodyText.trim()) {
+      throw new Error('Email webhook mengembalikan respons kosong.');
     }
+    let parsed: { ok?: boolean; error?: string };
+    try {
+      parsed = JSON.parse(bodyText) as { ok?: boolean; error?: string };
+    } catch {
+      throw new Error(
+        `Email webhook tidak mengembalikan JSON valid (${contentType}): ${bodyText.slice(0, 200)}`,
+      );
+    }
+    if (parsed.ok !== true) {
+      throw new Error(
+        `Email webhook error: ${parsed.error ?? 'rejected'}`,
+      );
+    }
+    this.logger.log(
+      `Email webhook delivered OTP to ${params.toEmail} (status=${res.status})`,
+    );
   }
 
   private async sendViaBrevoHttp(params: {
