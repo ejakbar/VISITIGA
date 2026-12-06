@@ -294,6 +294,7 @@ export class AuthService {
     );
 
     return {
+      sid,
       accessToken,
       refreshToken,
       tokenType: 'Bearer',
@@ -824,10 +825,38 @@ export class AuthController {
     };
   }
 
-  private clearAuthCookies(res: Response) {
+  private getTabRefreshCookieName(sid?: string): string | null {
+    if (!sid || !/^[0-9a-f-]{36}$/i.test(sid)) return null;
+    return `${REFRESH_TOKEN_COOKIE_NAME}_${sid}`;
+  }
+
+  private setAuthCookies(
+    res: Response,
+    sid: string,
+    accessToken: string,
+    refreshToken: string,
+  ) {
+    // Session HttpOnly cookie (tanpa maxAge agar otomatis terhapus saat browser ditutup)
+    res.cookie(ACCESS_TOKEN_COOKIE_NAME, accessToken, this.getCookieOptions());
+    const tabRefreshName = this.getTabRefreshCookieName(sid);
+    if (tabRefreshName) {
+      res.cookie(
+        tabRefreshName,
+        refreshToken,
+        this.getCookieOptions(REFRESH_TTL_SECONDS * 1000),
+      );
+    }
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, this.getCookieOptions());
+  }
+
+  private clearAuthCookies(res: Response, sid?: string) {
     const baseOpts = this.getCookieOptions();
     res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, baseOpts);
     res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, baseOpts);
+    const tabRefreshName = this.getTabRefreshCookieName(sid);
+    if (tabRefreshName) {
+      res.clearCookie(tabRefreshName, baseOpts);
+    }
   }
 
   @Public()
@@ -853,11 +882,15 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const session = await this.authService.verifyTwoFactor(dto);
-    // Hapus cookie lintas-tab lama dan kembalikan token per-tab via JSON
-    this.clearAuthCookies(res);
+    this.setAuthCookies(
+      res,
+      session.sid,
+      session.accessToken,
+      session.refreshToken,
+    );
     return {
+      sid: session.sid,
       accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
       tokenType: session.tokenType,
       expiresIn: session.expiresIn,
       user: session.user,
@@ -880,18 +913,30 @@ export class AuthController {
     @Body() dto: RefreshTokenDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const cookieToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME] as
+    const requestedCookieName = this.getTabRefreshCookieName(dto?.sid);
+    const sidCookieToken = requestedCookieName
+      ? (req.cookies?.[requestedCookieName] as string | undefined)
+      : undefined;
+    const legacyCookieToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME] as
       | string
       | undefined;
-    const token = dto?.refreshToken || cookieToken;
+    const token = sidCookieToken || dto?.refreshToken || legacyCookieToken;
     if (!token) {
       throw new UnauthorizedException('Refresh token tidak ditemukan.');
     }
     const session = await this.authService.refresh({ refreshToken: token });
-    this.clearAuthCookies(res);
+    if (dto?.sid && dto.sid !== session.sid) {
+      this.clearAuthCookies(res, dto.sid);
+    }
+    this.setAuthCookies(
+      res,
+      session.sid,
+      session.accessToken,
+      session.refreshToken,
+    );
     return {
+      sid: session.sid,
       accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
       tokenType: session.tokenType,
       expiresIn: session.expiresIn,
       user: session.user,
@@ -905,7 +950,6 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    this.clearAuthCookies(res);
     const authHeader = req.headers.authorization;
     let sid: string | undefined;
     if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
@@ -921,6 +965,7 @@ export class AuthController {
         // Ignore malformed optional payload
       }
     }
+    this.clearAuthCookies(res, sid);
     return this.authService.logout(userId, sid);
   }
 

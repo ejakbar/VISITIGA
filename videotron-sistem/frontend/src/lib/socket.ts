@@ -31,7 +31,7 @@ export function getRealtimeSocket(auth?: {
     sharedSocket = io(WS_URL, {
       transports: ["websocket", "polling"],
       autoConnect: true,
-      withCredentials: false,
+      withCredentials: true,
       auth: {
         ...auth,
         token,

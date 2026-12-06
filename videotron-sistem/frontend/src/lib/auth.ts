@@ -52,7 +52,7 @@ export interface AuthUser {
 export interface StoredAuthSession {
   user: AuthUser;
   accessToken: string;
-  refreshToken?: string;
+  sid?: string;
 }
 
 export interface LoginStepOneResponse {
@@ -78,8 +78,8 @@ export interface ResendOtpResponse {
 }
 
 export interface VerifyTwoFactorResponse {
+  sid?: string;
   accessToken: string;
-  refreshToken?: string;
   tokenType: string;
   expiresIn: string;
   user: AuthUser;
@@ -179,7 +179,7 @@ export async function requestLoginStepOne(payload: {
 }): Promise<LoginStepOneResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
-    credentials: "omit",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -192,7 +192,7 @@ export async function requestVerifyEmailOtp(payload: {
 }): Promise<VerifyTwoFactorResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/2fa/verify`, {
     method: "POST",
-    credentials: "omit",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -200,7 +200,7 @@ export async function requestVerifyEmailOtp(payload: {
   saveStoredSession({
     user: verified.user,
     accessToken: verified.accessToken,
-    refreshToken: verified.refreshToken,
+    sid: verified.sid,
   });
   return verified;
 }
@@ -210,7 +210,7 @@ export async function requestResendEmailOtp(payload: {
 }): Promise<ResendOtpResponse> {
   const res = await fetch(`${API_BASE_URL}/auth/2fa/resend`, {
     method: "POST",
-    credentials: "omit",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
@@ -224,7 +224,7 @@ export async function refreshStoredSession(): Promise<StoredAuthSession | null> 
 
   activeRefreshPromise = (async () => {
     const current = getStoredSession();
-    if (!current?.refreshToken) {
+    if (!current?.accessToken) {
       clearStoredSession();
       return null;
     }
@@ -232,9 +232,9 @@ export async function refreshStoredSession(): Promise<StoredAuthSession | null> 
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: "POST",
-        credentials: "omit",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: current.refreshToken }),
+        body: JSON.stringify(current.sid ? { sid: current.sid } : {}),
       });
 
       if (!res.ok) {
@@ -246,7 +246,7 @@ export async function refreshStoredSession(): Promise<StoredAuthSession | null> 
       const nextSession: StoredAuthSession = {
         user: data.user,
         accessToken: data.accessToken,
-        refreshToken: data.refreshToken ?? current.refreshToken,
+        sid: data.sid ?? current.sid,
       };
       saveStoredSession(nextSession);
       return nextSession;
@@ -285,7 +285,7 @@ export async function authenticatedFetch(
   const firstRes = await fetch(url, {
     ...init,
     headers: firstHeaders,
-    credentials: "omit",
+    credentials: "include",
   });
   if (firstRes.status !== 401) {
     return firstRes;
@@ -302,7 +302,7 @@ export async function authenticatedFetch(
   return fetch(url, {
     ...init,
     headers: retryHeaders,
-    credentials: "omit",
+    credentials: "include",
   });
 }
 
@@ -323,7 +323,7 @@ export async function logoutAuthenticatedSession(): Promise<void> {
     if (session?.accessToken) {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: "POST",
-        credentials: "omit",
+        credentials: "include",
         headers: {
           Authorization: `Bearer ${session.accessToken}`,
         },

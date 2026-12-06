@@ -38,6 +38,11 @@ export class RefreshTokenDto {
   @IsOptional()
   @IsString()
   refreshToken?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9a-f-]{36}$/i, { message: 'Format sid tidak valid.' })
+  sid?: string;
 }
 
 export class ChangeOwnPasswordDto {
