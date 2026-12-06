@@ -27,12 +27,35 @@ export function maskEmailAddress(email: string): string {
   return `${visible}${'*'.repeat(Math.max(3, localPart.length - visible.length))}@${domain}`;
 }
 
+function parseSenderIdentity(
+  fromAddress: string,
+  fallbackEmail?: string,
+): { name: string; email: string } {
+  const match = fromAddress.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (match) {
+    return {
+      name: match[1].replace(/^"|"$/g, '').trim() || 'VISITIGA MEDIA Security',
+      email: match[2].trim(),
+    };
+  }
+  const trimmed = fromAddress.trim();
+  return {
+    name: 'VISITIGA MEDIA Security',
+    email: trimmed.includes('@')
+      ? trimmed
+      : fallbackEmail || 'no-reply@visitigamedia.com',
+  };
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: Transporter;
   private readonly isSmtpConfigured: boolean;
   private readonly fromAddress: string;
+  private readonly smtpUser?: string;
+  private readonly brevoApiKey?: string;
+  private readonly resendApiKey?: string;
 
   constructor(
     private readonly configService: ConfigService,
@@ -48,6 +71,12 @@ export class MailService {
       rawPass && host?.toLowerCase().includes('gmail')
         ? rawPass.replace(/\s+/g, '')
         : rawPass;
+
+    this.smtpUser = user;
+    this.brevoApiKey =
+      this.configService.get<string>('BREVO_API_KEY')?.trim() || undefined;
+    this.resendApiKey =
+      this.configService.get<string>('RESEND_API_KEY')?.trim() || undefined;
 
     const configuredFrom = this.configService.get<string>('SMTP_FROM')?.trim();
     const isPlaceholderFrom =
@@ -65,12 +94,74 @@ export class MailService {
         port,
         secure,
         auth: { user, pass },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
       });
     } else {
-      this.isSmtpConfigured = false;
+      this.isSmtpConfigured = Boolean(this.brevoApiKey || this.resendApiKey);
       this.transporter = nodemailer.createTransport({
         jsonTransport: true,
       });
+    }
+  }
+
+  private async sendViaBrevoHttp(params: {
+    toEmail: string;
+    userName: string;
+    subject: string;
+    text: string;
+    html: string;
+  }) {
+    const sender = parseSenderIdentity(this.fromAddress, this.smtpUser);
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': this.brevoApiKey!,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: params.toEmail, name: params.userName }],
+        subject: params.subject,
+        htmlContent: params.html,
+        textContent: params.text,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Brevo API HTTP ${res.status}: ${errText.slice(0, 300)}`);
+    }
+  }
+
+  private async sendViaResendHttp(params: {
+    toEmail: string;
+    subject: string;
+    text: string;
+    html: string;
+  }) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.resendApiKey!}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: this.fromAddress,
+        to: [params.toEmail],
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Resend API HTTP ${res.status}: ${errText.slice(0, 300)}`);
     }
   }
 
@@ -105,20 +196,37 @@ export class MailService {
     `;
 
     try {
-      await this.transporter.sendMail({
-        from: this.fromAddress,
-        to: params.toEmail,
-        subject,
-        text,
-        html,
-      });
+      if (this.brevoApiKey) {
+        await this.sendViaBrevoHttp({
+          toEmail: params.toEmail,
+          userName: params.userName,
+          subject,
+          text,
+          html,
+        });
+      } else if (this.resendApiKey) {
+        await this.sendViaResendHttp({
+          toEmail: params.toEmail,
+          subject,
+          text,
+          html,
+        });
+      } else {
+        await this.transporter.sendMail({
+          from: this.fromAddress,
+          to: params.toEmail,
+          subject,
+          text,
+          html,
+        });
+      }
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       this.logger.error(
         `Gagal mengirim email OTP ke ${params.toEmail} via ${this.fromAddress}: ${detail}`,
       );
       throw new ServiceUnavailableException(
-        'Gagal mengirim email OTP melalui server SMTP. Periksa konfigurasi SMTP_HOST, SMTP_USER, dan SMTP_PASS.',
+        'Gagal mengirim email OTP melalui server email/SMTP. Periksa konfigurasi BREVO_API_KEY, RESEND_API_KEY, atau SMTP.',
       );
     }
 

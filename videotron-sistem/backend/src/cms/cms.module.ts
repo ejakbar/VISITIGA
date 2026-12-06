@@ -220,7 +220,7 @@ export class CmsService implements OnModuleInit {
     private readonly eventsGateway: EventsGateway,
   ) {}
 
-  private invalidateLandingCache() {
+  invalidateLandingCache() {
     this.landingBundleCache = null;
   }
 
