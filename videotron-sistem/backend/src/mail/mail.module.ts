@@ -76,14 +76,25 @@ export class MailService {
 
     this.smtpUser = user;
     this.emailWebhookUrl =
-      this.configService.get<string>('EMAIL_WEBHOOK_URL')?.trim() || undefined;
+      (
+        this.configService.get<string>('EMAIL_WEBHOOK_URL') ??
+        process.env.EMAIL_WEBHOOK_URL
+      )?.trim() || undefined;
     this.emailWebhookSecret =
-      this.configService.get<string>('EMAIL_WEBHOOK_SECRET')?.trim() ||
-      undefined;
+      (
+        this.configService.get<string>('EMAIL_WEBHOOK_SECRET') ??
+        process.env.EMAIL_WEBHOOK_SECRET
+      )?.trim() || undefined;
     this.brevoApiKey =
-      this.configService.get<string>('BREVO_API_KEY')?.trim() || undefined;
+      (
+        this.configService.get<string>('BREVO_API_KEY') ??
+        process.env.BREVO_API_KEY
+      )?.trim() || undefined;
     this.resendApiKey =
-      this.configService.get<string>('RESEND_API_KEY')?.trim() || undefined;
+      (
+        this.configService.get<string>('RESEND_API_KEY') ??
+        process.env.RESEND_API_KEY
+      )?.trim() || undefined;
 
     const configuredFrom = this.configService.get<string>('SMTP_FROM')?.trim();
     const isPlaceholderFrom =
@@ -113,6 +124,19 @@ export class MailService {
         jsonTransport: true,
       });
     }
+
+    const activeMode = this.emailWebhookUrl
+      ? 'EMAIL_WEBHOOK'
+      : this.brevoApiKey
+        ? 'BREVO_HTTP'
+        : this.resendApiKey
+          ? 'RESEND_HTTP'
+          : host && user && pass
+            ? 'SMTP'
+            : 'DEV_JSON';
+    this.logger.log(
+      `Mail transport initialized: mode=${activeMode}, webhookLen=${this.emailWebhookUrl?.length ?? 0}, secretLen=${this.emailWebhookSecret?.length ?? 0}`,
+    );
   }
 
   private async sendViaEmailWebhook(params: {
