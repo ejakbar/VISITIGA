@@ -107,6 +107,12 @@ const NAV_GROUPS: NavGroup[] = [
         icon: LayoutDashboard,
         roles: ["SUPER_ADMIN", "ADMIN", "GUDANG", "PIC"],
       },
+      {
+        label: "Laporan Bulanan",
+        href: "/portal/reports",
+        icon: FileBarChart2,
+        roles: ["SUPER_ADMIN", "ADMIN"],
+      },
     ],
   },
   {
@@ -165,7 +171,7 @@ const NAV_GROUPS: NavGroup[] = [
         roles: ["SUPER_ADMIN", "GUDANG"],
       },
       {
-        label: "Laporan Bulanan",
+        label: "Laporan Stok Gudang",
         href: "/portal/warehouse/reports",
         icon: FileBarChart2,
         roles: ["SUPER_ADMIN", "GUDANG"],

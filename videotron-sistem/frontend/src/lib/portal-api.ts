@@ -945,3 +945,150 @@ export function deleteBranchOffice(id: string) {
     method: "DELETE",
   });
 }
+
+// ==========================================
+// EXECUTIVE MONTHLY REPORTS (ADMIN & SUPER_ADMIN)
+// ==========================================
+export interface ExecutiveMonthlyReportDto {
+  period: {
+    month: number;
+    year: number;
+    label: string;
+  };
+  branchFilter: string;
+  generatedAt: string;
+  summary: {
+    serviceOrders: {
+      total: number;
+      pending: number;
+      approved: number;
+      rejected: number;
+      completed: number;
+      totalEstimatedRevenue: number;
+      completedRevenue: number;
+    };
+    tickets: {
+      total: number;
+      nocInternal: number;
+      clientService: number;
+      open: number;
+      inProgress: number;
+      resolved: number;
+      verified: number;
+      pendingVerification: number;
+      needsRevision: number;
+    };
+    noc: {
+      totalSites: number;
+      normalSites: number;
+      attentionSites: number;
+      verifiedSites: number;
+    };
+    warehouse: {
+      movementCount: number;
+      totalIn: number;
+      totalServiceOut: number;
+      totalDamagedOut: number;
+      netOpname: number;
+    };
+  };
+  branchBreakdown: Array<{
+    branch: string;
+    branchName: string;
+    ticketCount: number;
+    resolvedCount: number;
+    verifiedCount: number;
+    serviceOutQty: number;
+    movementCount: number;
+  }>;
+  serviceOrders: Array<{
+    id: string;
+    clientName: string;
+    companyName: string | null;
+    location: string;
+    issueDescription: string;
+    estimatedPrice: number | null;
+    status: ServiceOrderStatus;
+    createdAt: string;
+    ticket: {
+      id: string;
+      title: string;
+      status: string;
+      branch: string;
+      pic: { id: string; name: string; username: string } | null;
+    } | null;
+  }>;
+  tickets: Array<{
+    id: string;
+    title: string;
+    type: "NOC_INTERNAL" | "CLIENT_SERVICE";
+    branch: string;
+    status: "OPEN" | "IN_PROGRESS" | "RESOLVED";
+    verificationStatus: "PENDING" | "VERIFIED" | "NEEDS_REVISION";
+    createdAt: string;
+    site: { id: string; name: string; location: string } | null;
+    pic: { id: string; name: string; username: string } | null;
+    verifiedBy: { id: string; name: string } | null;
+    serviceOrder: {
+      id: string;
+      clientName: string;
+      companyName: string | null;
+      estimatedPrice: number | null;
+    } | null;
+  }>;
+  movements: Array<{
+    id: string;
+    type: MovementType;
+    quantity: number;
+    notes: string | null;
+    createdAt: string;
+    item: {
+      id: string;
+      sku: string;
+      name: string;
+      branch: string;
+      category: ItemCategory;
+    };
+    user: { id: string; name: string; role: UserRole } | null;
+    ticket: { id: string; title: string } | null;
+  }>;
+}
+
+export function fetchExecutiveMonthlyReport(monthStr: string, branch?: Branch) {
+  const branchQs =
+    branch && branch !== "ALL"
+      ? `&branch=${encodeURIComponent(branch)}`
+      : "";
+  return portalJson<ExecutiveMonthlyReportDto>(
+    `/reports/monthly?${parseMonthYearQuery(monthStr)}${branchQs}`,
+  );
+}
+
+export async function downloadExecutiveReportFile(
+  format: "excel" | "pdf",
+  monthStr: string,
+  branch?: Branch,
+): Promise<void> {
+  const branchQs =
+    branch && branch !== "ALL"
+      ? `&branch=${encodeURIComponent(branch)}`
+      : "";
+  const endpoint = `/reports/monthly/${format}?${parseMonthYearQuery(monthStr)}${branchQs}`;
+  const res = await authenticatedFetch(endpoint);
+  if (!res.ok) {
+    throw new PortalApiError(
+      `Gagal mengunduh laporan ${format.toUpperCase()} (${res.status}).`,
+      res.status,
+    );
+  }
+  const blob = await res.blob();
+  const ext = format === "excel" ? "xlsx" : "pdf";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `laporan-bulanan-visitiga-${monthStr}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

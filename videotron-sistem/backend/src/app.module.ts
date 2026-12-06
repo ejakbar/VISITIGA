@@ -17,6 +17,7 @@ import { ServiceOrdersModule } from './service-orders/service-orders.module';
 import { WarehouseModule } from './warehouse/warehouse.module';
 import { NocModule } from './noc/noc.module';
 import { TicketsModule } from './tickets/tickets.module';
+import { ReportsModule } from './reports/reports.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 
@@ -44,6 +45,7 @@ import { RolesGuard } from './common/guards/roles.guard';
     WarehouseModule,
     NocModule,
     TicketsModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [
