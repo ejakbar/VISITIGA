@@ -352,14 +352,21 @@ export class AuthService {
 
     await this.checkIdentifierIpLock(unknownKey);
 
-    const user = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          { username: normalizedInput },
-          { email: normalizedInput.toLowerCase() },
-        ],
-      },
+    let user = await this.prisma.user.findUnique({
+      where: { username: normalizedInput },
     });
+    if (!user) {
+      const matchedByEmail = await this.prisma.user.findMany({
+        where: { email: normalizedInput.toLowerCase() },
+        take: 2,
+      });
+      if (matchedByEmail.length > 1) {
+        throw new BadRequestException(
+          'Email ini dipakai oleh beberapa akun. Silakan login menggunakan username akun tujuan.',
+        );
+      }
+      user = matchedByEmail[0] ?? null;
+    }
 
     if (!user) {
       return this.recordUnknownIdentifierFailure(unknownKey);

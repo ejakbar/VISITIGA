@@ -47,16 +47,12 @@ export class UsersService {
     const normalizedEmail = createUserDto.email.trim().toLowerCase();
     const normalizedUsername = createUserDto.username.trim();
 
-    const existing = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ username: normalizedUsername }, { email: normalizedEmail }],
-      },
+    const existing = await this.prisma.user.findUnique({
+      where: { username: normalizedUsername },
     });
     if (existing) {
       throw new ConflictException(
-        existing.username === normalizedUsername
-          ? `Username "${normalizedUsername}" sudah digunakan.`
-          : `Email "${normalizedEmail}" sudah digunakan.`,
+        `Username "${normalizedUsername}" sudah digunakan.`,
       );
     }
 
@@ -131,21 +127,6 @@ export class UsersService {
       if (duplicate) {
         throw new ConflictException(
           `Username "${updateUserDto.username}" sudah digunakan pengguna lain.`,
-        );
-      }
-    }
-
-    if (updateUserDto.email) {
-      const normalizedEmail = updateUserDto.email.trim().toLowerCase();
-      const duplicateEmail = await this.prisma.user.findFirst({
-        where: {
-          email: normalizedEmail,
-          NOT: { id },
-        },
-      });
-      if (duplicateEmail) {
-        throw new ConflictException(
-          `Email "${normalizedEmail}" sudah digunakan pengguna lain.`,
         );
       }
     }

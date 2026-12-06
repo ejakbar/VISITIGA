@@ -126,4 +126,27 @@ describe('UsersService, Progressive Lockout & Dynamic Stock Formula', () => {
     expect(redisMock.del).toHaveBeenCalledWith('auth:refresh:u-1');
     expect(res.user.username).toBe('superadmin');
   });
+
+  it('allows updating user email to an email shared with another account', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'u-2',
+      name: 'Admin Demo',
+      username: 'admin',
+      email: 'admin@visitigamedia.com',
+      role: 'ADMIN',
+      branch: 'BANDUNG',
+    });
+    prismaMock.user.update.mockResolvedValue({
+      id: 'u-2',
+      name: 'Admin Demo',
+      username: 'admin',
+      email: 'shared@gmail.com',
+      role: 'ADMIN',
+      branch: 'BANDUNG',
+    });
+
+    const updated = await service.update('u-2', { email: 'Shared@Gmail.com' });
+    expect(updated.email).toBe('shared@gmail.com');
+    expect(prismaMock.user.findFirst).not.toHaveBeenCalled();
+  });
 });
