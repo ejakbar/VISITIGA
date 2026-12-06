@@ -38,6 +38,7 @@ import {
 import { resolveBackendMediaUrl } from "@/lib/api";
 import {
   BRANCH_OPTIONS,
+  SESSION_STORAGE_KEY,
   fetchAuthenticatedProfile,
   formatBranchLabel,
   getRoleDashboardPath,
@@ -478,6 +479,37 @@ export function PortalShell({
       setChecking(false);
       void refreshBranches();
 
+      let currentSessionKey = `${freshProfile.id}:${freshProfile.role}`;
+      const syncActiveSession = async () => {
+        const stored = getStoredSession();
+        if (!stored) {
+          setUser(null);
+          router.replace("/login");
+          return;
+        }
+        const nextKey = `${stored.user.id}:${stored.user.role}`;
+        if (nextKey === currentSessionKey) return;
+        const latestProfile = await fetchAuthenticatedProfile();
+        if (!mounted) return;
+        if (!latestProfile) {
+          router.replace("/login");
+          return;
+        }
+        currentSessionKey = `${latestProfile.id}:${latestProfile.role}`;
+        setUser(latestProfile);
+      };
+
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === SESSION_STORAGE_KEY || e.key === null) {
+          void syncActiveSession();
+        }
+      };
+      const onFocus = () => {
+        void syncActiveSession();
+      };
+      window.addEventListener("storage", onStorage);
+      window.addEventListener("focus", onFocus);
+
       const socket = getRealtimeSocket({
         role: freshProfile.role,
         userId: freshProfile.id,
@@ -548,6 +580,8 @@ export function PortalShell({
       socket.on("data.changed", onDataChanged);
 
       cleanupSocket = () => {
+        window.removeEventListener("storage", onStorage);
+        window.removeEventListener("focus", onFocus);
         socket.off("connect", onConnect);
         socket.off("disconnect", onDisconnect);
         socket.off("notification", onNotification);

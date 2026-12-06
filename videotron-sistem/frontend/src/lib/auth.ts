@@ -106,7 +106,7 @@ export class AuthApiError extends Error {
   }
 }
 
-const SESSION_STORAGE_KEY = "visitiga_internal_session";
+export const SESSION_STORAGE_KEY = "visitiga_internal_session";
 
 export function getStoredSession(): StoredAuthSession | null {
   if (typeof window === "undefined") return null;

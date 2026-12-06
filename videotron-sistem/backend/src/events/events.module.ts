@@ -15,6 +15,7 @@ import {
   ACCESS_TOKEN_COOKIE_NAME,
   JwtPayload,
 } from '../auth/strategies/jwt.strategy';
+import { Public } from '../common/decorators/public.decorator';
 
 function parseCookieHeader(cookieHeader?: string): Record<string, string> {
   if (!cookieHeader) return {};
@@ -102,6 +103,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.logger.debug(`Socket client terputus: ${client.id}`);
   }
 
+  @Public()
   @SubscribeMessage('joinRole')
   handleJoinRole(@ConnectedSocket() client: Socket) {
     const user = client.data?.user as JwtPayload | undefined;
