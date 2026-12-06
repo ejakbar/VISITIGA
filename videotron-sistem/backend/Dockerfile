@@ -19,4 +19,4 @@ RUN mkdir -p /app/uploads/tickets /app/uploads/cms /app/uploads/avatars
 ENV NODE_ENV=production
 EXPOSE 4000
 
-CMD ["sh", "-c", "npx prisma db push && node dist/main"]
+CMD ["sh", "-c", "npx prisma db push && (node -e \"const { PrismaClient } = require('@prisma/client'); const p = new PrismaClient(); p.user.count().then((c) => { p.$disconnect(); process.exit(c === 0 ? 0 : 1); }).catch(() => process.exit(1));\" && npx ts-node prisma/seed.ts || true) && exec node dist/main"]
