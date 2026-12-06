@@ -9,6 +9,7 @@ import { MulterExceptionFilter } from './common/filters/multer-exception.filter'
 import { getUploadsRootDir } from './common/utils/multer-photo.config';
 
 export function configureApp(app: NestExpressApplication) {
+  app.set('trust proxy', 1);
   const uploadsDir = getUploadsRootDir();
   fs.mkdirSync(uploadsDir, { recursive: true });
 
