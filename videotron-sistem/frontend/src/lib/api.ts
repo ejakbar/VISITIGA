@@ -87,6 +87,7 @@ export async function fetchPublicLandingBundle(): Promise<LandingBundleDto | nul
   try {
     const res = await fetch(`${API_BASE_URL}/cms/landing`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return null;
     return (await res.json()) as LandingBundleDto;

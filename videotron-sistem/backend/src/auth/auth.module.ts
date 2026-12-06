@@ -788,42 +788,53 @@ export class AuthService {
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  private getCookieOptions(maxAgeMs?: number) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const frontendUrl = process.env.FRONTEND_URL ?? '';
+    const isHttpsFrontend = frontendUrl
+      .split(',')
+      .some((u) => u.trim().startsWith('https://'));
+    const configuredSameSite = process.env.COOKIE_SAME_SITE?.toLowerCase();
+    const sameSite: 'strict' | 'lax' | 'none' =
+      configuredSameSite === 'strict' ||
+      configuredSameSite === 'lax' ||
+      configuredSameSite === 'none'
+        ? configuredSameSite
+        : isProd || isHttpsFrontend
+          ? 'none'
+          : 'lax';
+    const secure = isProd || isHttpsFrontend || sameSite === 'none';
+
+    return {
+      httpOnly: true,
+      secure,
+      sameSite,
+      path: '/',
+      ...(maxAgeMs !== undefined ? { maxAge: maxAgeMs } : {}),
+    };
+  }
+
   private setAuthCookies(
     res: Response,
     accessToken: string,
     refreshToken: string,
   ) {
-    const isProd = process.env.NODE_ENV === 'production';
-    res.cookie(ACCESS_TOKEN_COOKIE_NAME, accessToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'strict' : 'lax',
-      path: '/',
-      maxAge: 24 * 60 * 60 * 1000,
-    });
-    res.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'strict' : 'lax',
-      path: '/',
-      maxAge: REFRESH_TTL_SECONDS * 1000,
-    });
+    res.cookie(
+      ACCESS_TOKEN_COOKIE_NAME,
+      accessToken,
+      this.getCookieOptions(24 * 60 * 60 * 1000),
+    );
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      this.getCookieOptions(REFRESH_TTL_SECONDS * 1000),
+    );
   }
 
   private clearAuthCookies(res: Response) {
-    const isProd = process.env.NODE_ENV === 'production';
-    res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'strict' : 'lax',
-      path: '/',
-    });
-    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? 'strict' : 'lax',
-      path: '/',
-    });
+    const baseOpts = this.getCookieOptions();
+    res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, baseOpts);
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, baseOpts);
   }
 
   @Public()
