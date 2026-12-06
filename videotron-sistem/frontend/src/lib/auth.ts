@@ -318,12 +318,39 @@ export async function fetchAuthenticatedProfile(): Promise<AuthUser | null> {
   return user;
 }
 
+export async function fetchActiveBrowserSession(): Promise<StoredAuthSession | null> {
+  const stored = getStoredSession();
+  if (stored) return stored;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/session`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<StoredAuthSession>;
+    if (!data?.user || !data?.accessToken) return null;
+    return {
+      user: data.user,
+      accessToken: data.accessToken,
+      sid: data.sid,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function logoutAuthenticatedSession(): Promise<void> {
   const session = getStoredSession();
   try {
     if (session?.accessToken) {
       await authenticatedFetch("/auth/logout", {
         method: "POST",
+      });
+    } else {
+      await fetch(`${API_BASE_URL}/auth/logout`, {
+        method: "POST",
+        credentials: "include",
       });
     }
   } catch {

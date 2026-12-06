@@ -21,12 +21,13 @@ import { VisitigaButton } from "@/components/ui/visitiga-ui";
 import { SmartFillImage } from "@/components/public/optimized-media";
 import {
   AuthApiError,
+  fetchActiveBrowserSession,
   getRoleDashboardPath,
-  getStoredSession,
   logoutAuthenticatedSession,
   requestLoginStepOne,
   requestResendEmailOtp,
   requestVerifyEmailOtp,
+  saveStoredSession,
   type StoredAuthSession,
   type UserRole,
 } from "@/lib/auth";
@@ -125,7 +126,15 @@ export function RoleLoginView({
   >(undefined);
 
   useEffect(() => {
-    setExistingSession(getStoredSession());
+    let active = true;
+    void fetchActiveBrowserSession().then((session) => {
+      if (active && session) {
+        setExistingSession(session);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -640,18 +649,26 @@ export function RoleLoginView({
               <div className="flex items-center gap-2.5">
                 {(!expectedRole ||
                   existingSession.user.role === expectedRole) && (
-                  <Link
-                    href={getRoleDashboardPath(existingSession.user.role)}
-                    className="rounded bg-[#f25f22] px-2.5 py-1 font-bold text-white hover:bg-[#dc4f14]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveStoredSession(existingSession);
+                      router.push(
+                        getRoleDashboardPath(existingSession.user.role),
+                      );
+                    }}
+                    className="cursor-pointer rounded bg-[#f25f22] px-2.5 py-1 font-bold text-white hover:bg-[#dc4f14]"
                   >
                     Buka Portal
-                  </Link>
+                  </button>
                 )}
                 <button
                   type="button"
                   onClick={async () => {
                     await logoutAuthenticatedSession();
                     setExistingSession(null);
+                    setErrorMessage(null);
+                    setInfoMessage(null);
                   }}
                   className="cursor-pointer font-semibold text-[#555d68] hover:text-red-600"
                 >

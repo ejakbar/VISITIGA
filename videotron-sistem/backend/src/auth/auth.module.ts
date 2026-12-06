@@ -755,6 +755,37 @@ export class AuthService {
     return user;
   }
 
+  async getBrowserSession(userId: string, token: string) {
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+        secret: this.getAccessSecret(),
+      });
+    } catch {
+      throw new UnauthorizedException('Sesi login tidak valid atau kedaluwarsa.');
+    }
+
+    if (payload.sub !== userId) {
+      throw new UnauthorizedException('Sesi pengguna tidak cocok.');
+    }
+
+    if (payload.sid) {
+      const activeRefresh = await this.redisService.get(
+        `auth:refresh:${userId}:${payload.sid}`,
+      );
+      if (!activeRefresh) {
+        throw new UnauthorizedException('Sesi telah logout atau berakhir.');
+      }
+    }
+
+    const user = await this.getProfile(userId);
+    return {
+      sid: payload.sid,
+      accessToken: token,
+      user,
+    };
+  }
+
   async changeOwnPassword(userId: string, dto: ChangeOwnPasswordDto) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -1009,6 +1040,27 @@ export class AuthController {
     };
   }
 
+  private extractSidFromRequest(req: Request): string | undefined {
+    const authHeader = req.headers.authorization;
+    const rawToken =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : (req.cookies?.[ACCESS_TOKEN_COOKIE_NAME] as string | undefined);
+    if (!rawToken) return undefined;
+    try {
+      const tokenParts = rawToken.split('.');
+      if (tokenParts.length === 3) {
+        const decoded = JSON.parse(
+          Buffer.from(tokenParts[1], 'base64url').toString('utf8'),
+        ) as { sid?: string };
+        return decoded.sid;
+      }
+    } catch {
+      // Ignore malformed optional payload
+    }
+    return undefined;
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   async logout(
@@ -1016,23 +1068,31 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const authHeader = req.headers.authorization;
-    let sid: string | undefined;
-    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-      try {
-        const tokenParts = authHeader.slice(7).trim().split('.');
-        if (tokenParts.length === 3) {
-          const decoded = JSON.parse(
-            Buffer.from(tokenParts[1], 'base64url').toString('utf8'),
-          ) as { sid?: string };
-          sid = decoded.sid;
-        }
-      } catch {
-        // Ignore malformed optional payload
-      }
-    }
+    const sid = this.extractSidFromRequest(req);
     this.clearAuthCookies(res, sid);
     return this.authService.logout(userId, sid);
+  }
+
+  @Get('session')
+  async getBrowserSession(
+    @CurrentUser('id') userId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const authHeader = req.headers.authorization;
+    const token =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : (req.cookies?.[ACCESS_TOKEN_COOKIE_NAME] as string | undefined);
+    if (!token) {
+      throw new UnauthorizedException('Token sesi tidak ditemukan.');
+    }
+    try {
+      return await this.authService.getBrowserSession(userId, token);
+    } catch (err) {
+      this.clearAuthCookies(res, this.extractSidFromRequest(req));
+      throw err;
+    }
   }
 
   @Get('me')
