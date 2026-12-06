@@ -54,6 +54,8 @@ export class MailService {
   private readonly isSmtpConfigured: boolean;
   private readonly fromAddress: string;
   private readonly smtpUser?: string;
+  private readonly emailWebhookUrl?: string;
+  private readonly emailWebhookSecret?: string;
   private readonly brevoApiKey?: string;
   private readonly resendApiKey?: string;
 
@@ -73,6 +75,11 @@ export class MailService {
         : rawPass;
 
     this.smtpUser = user;
+    this.emailWebhookUrl =
+      this.configService.get<string>('EMAIL_WEBHOOK_URL')?.trim() || undefined;
+    this.emailWebhookSecret =
+      this.configService.get<string>('EMAIL_WEBHOOK_SECRET')?.trim() ||
+      undefined;
     this.brevoApiKey =
       this.configService.get<string>('BREVO_API_KEY')?.trim() || undefined;
     this.resendApiKey =
@@ -99,10 +106,68 @@ export class MailService {
         socketTimeout: 10000,
       });
     } else {
-      this.isSmtpConfigured = Boolean(this.brevoApiKey || this.resendApiKey);
+      this.isSmtpConfigured = Boolean(
+        this.emailWebhookUrl || this.brevoApiKey || this.resendApiKey,
+      );
       this.transporter = nodemailer.createTransport({
         jsonTransport: true,
       });
+    }
+  }
+
+  private async sendViaEmailWebhook(params: {
+    toEmail: string;
+    subject: string;
+    text: string;
+    html: string;
+  }) {
+    const sender = parseSenderIdentity(this.fromAddress, this.smtpUser);
+    const res = await fetch(this.emailWebhookUrl!, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      redirect: 'follow',
+      body: JSON.stringify({
+        secret: this.emailWebhookSecret ?? '',
+        to: params.toEmail,
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+        fromName: sender.name,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    const contentType = res.headers.get('content-type') ?? '';
+    const bodyText = await res.text().catch(() => '');
+    if (!res.ok) {
+      throw new Error(
+        `Email webhook HTTP ${res.status}: ${bodyText.slice(0, 300)}`,
+      );
+    }
+    if (contentType.includes('text/html') || bodyText.trim().startsWith('<')) {
+      throw new Error(
+        'Email webhook mengembalikan halaman HTML/login — pastikan akses Web App Apps Script diset "Anyone".',
+      );
+    }
+    if (bodyText.trim()) {
+      try {
+        const parsed = JSON.parse(bodyText) as { ok?: boolean; error?: string };
+        if (parsed.ok === false) {
+          throw new Error(
+            `Email webhook error: ${parsed.error ?? 'rejected'}`,
+          );
+        }
+      } catch (err) {
+        if (
+          err instanceof Error &&
+          err.message.startsWith('Email webhook error:')
+        ) {
+          throw err;
+        }
+      }
     }
   }
 
@@ -196,7 +261,14 @@ export class MailService {
     `;
 
     try {
-      if (this.brevoApiKey) {
+      if (this.emailWebhookUrl) {
+        await this.sendViaEmailWebhook({
+          toEmail: params.toEmail,
+          subject,
+          text,
+          html,
+        });
+      } else if (this.brevoApiKey) {
         await this.sendViaBrevoHttp({
           toEmail: params.toEmail,
           userName: params.userName,
