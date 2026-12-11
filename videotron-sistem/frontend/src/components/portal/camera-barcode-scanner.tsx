@@ -32,17 +32,27 @@ export function CameraBarcodeScanner({
 
     async function startScanner() {
       try {
-        const { Html5Qrcode } = await import("html5-qrcode");
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+          "html5-qrcode"
+        );
         if (cancelled) return;
 
-        const scanner = new Html5Qrcode(containerId);
+        const scanner = new Html5Qrcode(containerId, {
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.QR_CODE,
+          ],
+          verbose: false,
+        });
         scannerInstance = scanner;
 
         await scanner.start(
           { facingMode: "environment" },
           {
-            fps: 10,
-            qrbox: { width: 220, height: 220 },
+            fps: 12,
+            qrbox: { width: 280, height: 110 },
           },
           (decodedText) => {
             const clean = decodedText.trim().toUpperCase();
@@ -93,11 +103,11 @@ export function CameraBarcodeScanner({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-bold text-[#141c27]">
-            Pemindai Kamera QR / Barcode
+            Pemindai Kamera Barcode Garis
           </p>
           <p className="text-[11px] text-[#555d68]">
             {activeLabel ??
-              "Arahkan kamera belakang smartphone ke stiker QR/Barcode unit gudang."}
+              "Arahkan kamera belakang smartphone ke stiker barcode garis (Code 128) unit gudang."}
           </p>
         </div>
         <button

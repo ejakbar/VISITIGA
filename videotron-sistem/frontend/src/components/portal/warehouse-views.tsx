@@ -7,6 +7,7 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  Barcode,
   Box,
   CheckCircle2,
   ClipboardCheck,
@@ -112,19 +113,21 @@ const inputClass =
 
 const PAGE_SIZE = 10;
 
-function TablePaginationBar({
+export function TablePaginationBar({
   totalItems,
   page,
+  pageSize = PAGE_SIZE,
   onPageChange,
 }: {
   totalItems: number;
   page: number;
+  pageSize?: number;
   onPageChange: (next: number) => void;
 }) {
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(page, totalPages);
-  const startIdx = totalItems === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
-  const endIdx = Math.min(totalItems, safePage * PAGE_SIZE);
+  const startIdx = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endIdx = Math.min(totalItems, safePage * pageSize);
 
   return (
     <div className="mt-auto flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[#e4e7ec] bg-[#fafbfd] px-4 py-3 text-xs text-[#555d68]">
@@ -594,7 +597,9 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                 {items.length}
               </p>
               <p className="mt-1 text-[11px] text-[#555d68]">
-                Terdaftar di gudang pusat
+                {branchFilter === "ALL"
+                  ? "Terdaftar di seluruh cabang"
+                  : `Terdaftar di Gudang ${getBranchLabel(branchFilter)}`}
               </p>
             </div>
 
@@ -870,6 +875,11 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                                     label: "Edit Barang",
                                     icon: Pencil,
                                     onClick: () => openEditItem(it),
+                                  },
+                                  {
+                                    label: "Generate Barcode Batang",
+                                    icon: Barcode,
+                                    href: `/portal/warehouse/units?itemId=${encodeURIComponent(it.id)}&branch=${encodeURIComponent(it.branch ?? "")}`,
                                   },
                                   {
                                     label: "Stock Opname",

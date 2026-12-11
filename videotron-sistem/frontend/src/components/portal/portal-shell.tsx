@@ -16,6 +16,7 @@ import {
 import {
   Activity,
   ArrowLeftRight,
+  Barcode,
   Bell,
   Box,
   Building2,
@@ -29,7 +30,6 @@ import {
   LogOut,
   Map as MapIcon,
   Menu,
-  QrCode,
   ScanLine,
   Settings,
   Ticket,
@@ -163,7 +163,7 @@ const NAV_GROUPS: NavGroup[] = [
       {
         label: "Barcode & Unit Fisik",
         href: "/portal/warehouse/units",
-        icon: QrCode,
+        icon: Barcode,
         roles: ["SUPER_ADMIN", "GUDANG"],
       },
       {

@@ -6,8 +6,8 @@ import {
   Activity,
   ArrowRight,
   Box,
+  MapPin,
   Plus,
-  RefreshCw,
   Warehouse,
 } from "lucide-react";
 import {
@@ -27,31 +27,29 @@ import {
 } from "@/lib/portal-api";
 
 export function WarehouseOverviewDashboard() {
-  const { user, lastEvent } = usePortalContext();
+  const { user, lastEvent, getBranchLabel } = usePortalContext();
+  const activeBranch =
+    user.role === "SUPER_ADMIN" ? undefined : (user.branch ?? undefined);
 
   const [warehouseItems, setWarehouseItems] = useState<InventoryItemDto[]>([]);
   const [lowStockItems, setLowStockItems] = useState<InventoryItemDto[]>([]);
   const [movements, setMovements] = useState<StockMovementDto[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      await Promise.all([
-        fetchWarehouseItems()
-          .then(setWarehouseItems)
-          .catch(() => setWarehouseItems([])),
-        fetchWarehouseAlerts()
-          .then(setLowStockItems)
-          .catch(() => setLowStockItems([])),
-        fetchWarehouseMovements()
-          .then(setMovements)
-          .catch(() => setMovements([])),
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    await Promise.all([
+      fetchWarehouseItems(activeBranch ? { branch: activeBranch } : undefined)
+        .then(setWarehouseItems)
+        .catch(() => setWarehouseItems([])),
+      fetchWarehouseAlerts(activeBranch)
+        .then(setLowStockItems)
+        .catch(() => setLowStockItems([])),
+      fetchWarehouseMovements(
+        activeBranch ? { branch: activeBranch } : undefined,
+      )
+        .then(setMovements)
+        .catch(() => setMovements([])),
+    ]);
+  }, [activeBranch]);
 
   useEffect(() => {
     void loadData();
@@ -158,11 +156,21 @@ export function WarehouseOverviewDashboard() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-[#141c27] sm:text-2xl">
-            Dashboard Gudang — {user.name}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-extrabold tracking-tight text-[#141c27] sm:text-2xl">
+              Dashboard Gudang — {user.name}
+            </h1>
+            {activeBranch && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4ef] px-2.5 py-0.5 text-[11px] font-bold text-[#f25f22]">
+                <MapPin className="h-3 w-3" />
+                <span>Gudang {getBranchLabel(activeBranch)}</span>
+              </span>
+            )}
+          </div>
           <p className="mt-0.5 text-xs text-[#555d68]">
-            Ringkasan inventaris SKU, mutasi stok, dan peringatan batas minimum dinamis.
+            {activeBranch
+              ? `Ringkasan inventaris SKU, mutasi stok, dan peringatan batas minimum di Gudang ${getBranchLabel(activeBranch)}.`
+              : "Ringkasan inventaris SKU, mutasi stok, dan peringatan batas minimum dinamis."}
           </p>
         </div>
 

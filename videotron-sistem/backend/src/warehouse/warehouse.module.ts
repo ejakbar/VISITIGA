@@ -1490,9 +1490,14 @@ export class WarehouseController {
   @Roles(Role.GUDANG)
   removeSerializedUnit(
     @Param('id') id: string,
+    @Query('decrementStock') decrementStock: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.unitsService.removeUnit(id, user);
+    return this.unitsService.removeUnit(
+      id,
+      user,
+      decrementStock === 'true',
+    );
   }
 
   @Post('units/pack')

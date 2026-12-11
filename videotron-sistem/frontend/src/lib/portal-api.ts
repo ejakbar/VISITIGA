@@ -678,7 +678,7 @@ export function fetchUnitByBarcode(barcodeUid: string) {
 }
 
 export function createSerializedUnitsBatch(payload: {
-  name: string;
+  name?: string;
   unitType: UnitHardwareType;
   quantity: number;
   branch?: Branch;
@@ -713,10 +713,14 @@ export function updateSerializedUnit(
   });
 }
 
-export function deleteSerializedUnit(id: string) {
-  return portalJson<{ deleted: boolean; id: string }>(`/warehouse/units/${id}`, {
-    method: "DELETE",
-  });
+export function deleteSerializedUnit(id: string, decrementStock = false) {
+  const qs = decrementStock ? "?decrementStock=true" : "";
+  return portalJson<{ deleted: boolean; id: string }>(
+    `/warehouse/units/${id}${qs}`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 export function packHardcaseCabinets(payload: {

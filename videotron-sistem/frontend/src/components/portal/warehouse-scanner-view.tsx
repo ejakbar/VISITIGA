@@ -5,12 +5,12 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Barcode,
   Box,
   CheckCircle2,
   MapPin,
   PackageCheck,
   Plus,
-  QrCode,
   ScanLine,
   Trash2,
   Unlink,
@@ -499,7 +499,7 @@ export function WarehouseScannerView() {
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <QrCode className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Barcode className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={manualCode}

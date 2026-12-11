@@ -1,21 +1,22 @@
 "use client";
 
-import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { LinearBarcode } from "@/components/portal/linear-barcode";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Barcode,
   Box,
   CheckCircle2,
   MapPin,
   Pencil,
   Plus,
   Printer,
-  QrCode,
   Search,
   Trash2,
   X,
 } from "lucide-react";
 import { usePortalContext } from "@/components/portal/portal-shell";
+import { TablePaginationBar } from "@/components/portal/warehouse-views";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
 import { type Branch } from "@/lib/auth";
@@ -50,10 +51,37 @@ const STATUS_BADGE: Record<UnitStatus, string> = {
   DAMAGED: "bg-red-50 text-red-700 ring-1 ring-red-200/70",
 };
 
+function inferUnitTypeFromMasterItem(item: InventoryItemDto): UnitHardwareType {
+  const haystack = `${item.sku} ${item.name} ${item.subCategory ?? ""}`.toUpperCase();
+  if (haystack.includes("HARDCASE") || haystack.includes("FLIGHT")) {
+    return "HARDCASE";
+  }
+  if (haystack.includes("KABINET") || haystack.includes("CABINET")) {
+    return "CABINET";
+  }
+  if (haystack.includes("MODUL") || haystack.includes("MODULE")) {
+    return "MODULE";
+  }
+  if (
+    haystack.includes("PROCESSOR") ||
+    haystack.includes("SENDING") ||
+    haystack.includes("RECEIVING") ||
+    haystack.includes("NOVASTAR") ||
+    haystack.includes("MRV")
+  ) {
+    return "PROCESSOR";
+  }
+  if (haystack.includes("KABEL") || haystack.includes("CABLE")) {
+    return "CABLE";
+  }
+  return "OTHER";
+}
+
 const cardClass =
   "rounded-2xl bg-white ring-1 ring-slate-900/[0.06] shadow-[0_2px_10px_-4px_rgba(20,28,39,0.05)]";
 const inputClass =
   "h-9 w-full rounded-lg bg-[#eff4ff] px-3 text-xs text-[#141c27] placeholder:text-[#555d68]/65 border border-transparent focus:border-[#f25f22] focus:bg-white focus:outline-none transition-colors";
+const UNITS_PAGE_SIZE = 15;
 
 export function WarehouseUnitsView() {
   const { user, branchOptions, getBranchLabel, lastEvent } = usePortalContext();
@@ -69,15 +97,14 @@ export function WarehouseUnitsView() {
   const [typeFilter, setTypeFilter] = useState<UnitHardwareType | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<UnitStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Batch Generate Modal
+  // Batch Generate Modal (Master Barang Terintegrasi)
   const [batchOpen, setBatchOpen] = useState(false);
-  const [batchName, setBatchName] = useState("");
   const [batchType, setBatchType] = useState<UnitHardwareType>("CABINET");
   const [batchCapacity, setBatchCapacity] = useState<6 | 12>(6);
   const [batchQty, setBatchQty] = useState("1");
@@ -87,6 +114,7 @@ export function WarehouseUnitsView() {
   const [batchItemId, setBatchItemId] = useState("");
   const [batchSerialPrefix, setBatchSerialPrefix] = useState("");
   const [batchNotes, setBatchNotes] = useState("");
+  const queryPrefillAppliedRef = useRef(false);
 
   // Edit Unit Modal
   const [editingUnit, setEditingUnit] = useState<InventoryUnitDto | null>(null);
@@ -104,16 +132,13 @@ export function WarehouseUnitsView() {
     const [unitList, itemList] = await Promise.all([
       fetchSerializedUnits({
         branch: branchFilter,
-        unitType: typeFilter === "ALL" ? undefined : typeFilter,
-        status: statusFilter === "ALL" ? undefined : statusFilter,
-        search: search.trim() || undefined,
       }),
       fetchWarehouseItems({
         branch: isSuperAdmin ? undefined : user.branch,
       }),
     ]);
     return { unitList, itemList };
-  }, [branchFilter, typeFilter, statusFilter, search, isSuperAdmin, user.branch]);
+  }, [branchFilter, isSuperAdmin, user.branch]);
 
   const loadData = useCallback(async () => {
     try {
@@ -138,6 +163,29 @@ export function WarehouseUnitsView() {
         if (!active) return;
         setUnits(unitList);
         setItems(itemList);
+        if (!queryPrefillAppliedRef.current && typeof window !== "undefined") {
+          const reqItemId = new URLSearchParams(window.location.search).get("itemId");
+          const match = reqItemId ? itemList.find((it) => it.id === reqItemId) : null;
+          if (match) {
+            queryPrefillAppliedRef.current = true;
+            const barcoded = unitList.filter(
+              (u) => u.itemId === match.id && u.status === "AVAILABLE",
+            ).length;
+            const unbarcoded = Math.max(0, match.availableStock - barcoded);
+            const inferred = inferUnitTypeFromMasterItem(match);
+            setBatchBranch(match.branch ?? "BANDUNG");
+            setBatchItemId(match.id);
+            setBatchType(inferred);
+            if (inferred === "HARDCASE") {
+              setBatchCapacity(match.name.includes("12") ? 12 : 6);
+            }
+            setBatchQty(String(unbarcoded > 0 ? Math.min(unbarcoded, 200) : 1));
+            setBatchSerialPrefix("");
+            setBatchNotes("");
+            setError(null);
+            setBatchOpen(true);
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -170,49 +218,134 @@ export function WarehouseUnitsView() {
     };
   }, [lastEvent, fetchUnitsAndItems]);
 
+  const filteredUnits = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return units.filter((u) => {
+      if (typeFilter !== "ALL" && u.unitType !== typeFilter) return false;
+      if (statusFilter !== "ALL" && u.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        u.barcodeUid.toLowerCase().includes(q) ||
+        u.name.toLowerCase().includes(q) ||
+        (u.serialNumber ?? "").toLowerCase().includes(q) ||
+        (u.item?.sku ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [units, typeFilter, statusFilter, search]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredUnits.length / UNITS_PAGE_SIZE),
+  );
+  const safePage = Math.min(page, totalPages);
+  const paginatedUnits = useMemo(() => {
+    const start = (safePage - 1) * UNITS_PAGE_SIZE;
+    return filteredUnits.slice(start, start + UNITS_PAGE_SIZE);
+  }, [filteredUnits, safePage]);
+
+  const availableBarcodedByItemId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const u of units) {
+      if (u.itemId && u.status === "AVAILABLE") {
+        counts.set(u.itemId, (counts.get(u.itemId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [units]);
+
   const ownItemsForBatch = useMemo(() => {
     const targetBranch = isSuperAdmin ? batchBranch : user.branch;
     return items.filter((it) => !targetBranch || it.branch === targetBranch);
   }, [items, isSuperAdmin, batchBranch, user.branch]);
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
+  const selectedMasterItem = useMemo(
+    () => items.find((it) => it.id === batchItemId) ?? null,
+    [items, batchItemId],
+  );
+
+  const selectedMasterStats = useMemo(() => {
+    if (!selectedMasterItem) return null;
+    const barcoded = availableBarcodedByItemId.get(selectedMasterItem.id) ?? 0;
+    const unbarcoded = Math.max(0, selectedMasterItem.availableStock - barcoded);
+    return { barcoded, unbarcoded };
+  }, [selectedMasterItem, availableBarcodedByItemId]);
+
+  const applyMasterItemSelection = useCallback(
+    (item: InventoryItemDto) => {
+      const inferred = inferUnitTypeFromMasterItem(item);
+      const barcoded = availableBarcodedByItemId.get(item.id) ?? 0;
+      const unbarcoded = Math.max(0, item.availableStock - barcoded);
+      setBatchBranch(item.branch ?? "BANDUNG");
+      setBatchItemId(item.id);
+      setBatchType(inferred);
+      if (inferred === "HARDCASE") {
+        setBatchCapacity(item.name.includes("12") ? 12 : 6);
+      }
+      setBatchQty(String(unbarcoded > 0 ? Math.min(unbarcoded, 200) : 1));
+    },
+    [availableBarcodedByItemId],
+  );
 
   const handleOpenBatch = () => {
-    setBatchName("");
-    setBatchType("CABINET");
-    setBatchCapacity(6);
-    setBatchQty("1");
-    setBatchBranch(
-      isSuperAdmin
-        ? branchFilter !== "ALL"
-          ? branchFilter
-          : "BANDUNG"
-        : (user.branch ?? "BANDUNG"),
-    );
-    setBatchItemId("");
+    const defaultBranch = isSuperAdmin
+      ? branchFilter !== "ALL"
+        ? branchFilter
+        : "BANDUNG"
+      : (user.branch ?? "BANDUNG");
+    const branchItems = items.filter((it) => it.branch === defaultBranch);
+    const firstUnbarcoded =
+      branchItems.find((it) => {
+        const barcoded = availableBarcodedByItemId.get(it.id) ?? 0;
+        return it.availableStock - barcoded > 0;
+      }) ?? branchItems[0];
+
+    setBatchBranch(defaultBranch);
     setBatchSerialPrefix("");
     setBatchNotes("");
     setError(null);
+
+    if (firstUnbarcoded) {
+      applyMasterItemSelection(firstUnbarcoded);
+    } else {
+      setBatchItemId("");
+      setBatchType("CABINET");
+      setBatchCapacity(6);
+      setBatchQty("1");
+    }
     setBatchOpen(true);
   };
 
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!batchName.trim()) return;
+    if (!batchItemId || !selectedMasterItem) {
+      setError("Pilih barang dari Master Barang (SKU) terlebih dahulu.");
+      return;
+    }
+    const qty = Number(batchQty) || 0;
+    const maxUnbarcoded = selectedMasterStats?.unbarcoded ?? 0;
+    if (maxUnbarcoded <= 0) {
+      setError(
+        `Seluruh stok Master (${selectedMasterItem.availableStock} unit) untuk SKU ${selectedMasterItem.sku} sudah memiliki barcode.`,
+      );
+      return;
+    }
+    if (qty < 1 || qty > maxUnbarcoded) {
+      setError(
+        `Jumlah barcode (${qty}) melebihi sisa stok Master yang belum ber-barcode (${maxUnbarcoded} unit).`,
+      );
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const res = await createSerializedUnitsBatch({
-        name: batchName.trim(),
+        name: selectedMasterItem.name,
         unitType: batchType,
-        quantity: Number(batchQty) || 1,
+        quantity: qty,
         branch: isSuperAdmin ? batchBranch : user.branch,
         ...(batchType === "HARDCASE" ? { capacity: batchCapacity } : {}),
-        ...(batchItemId ? { itemId: batchItemId, syncItemStock: true } : {}),
+        itemId: batchItemId,
+        syncItemStock: false,
         ...(batchSerialPrefix.trim()
           ? { serialPrefix: batchSerialPrefix.trim() }
           : {}),
@@ -220,7 +353,7 @@ export function WarehouseUnitsView() {
       });
       setBatchOpen(false);
       setFeedback(
-        `${res.count} unit barcode unik berhasil dibuat untuk Gudang ${getBranchLabel(res.branch)}.`,
+        `${res.count} barcode batang unik berhasil dibuat untuk Gudang ${getBranchLabel(res.branch)} (labeling stok Master ${selectedMasterItem.sku}).`,
       );
       setPrintUnits(res.units);
       await loadData();
@@ -276,18 +409,12 @@ export function WarehouseUnitsView() {
     try {
       await deleteSerializedUnit(u.id);
       setFeedback(`Unit ${u.barcodeUid} berhasil dihapus.`);
-      setSelectedIds((prev) => prev.filter((id) => id !== u.id));
       await loadData();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Gagal menghapus unit fisik.",
       );
     }
-  };
-
-  const openPrintSelected = () => {
-    const picked = units.filter((u) => selectedIds.includes(u.id));
-    if (picked.length > 0) setPrintUnits(picked);
   };
 
   const isForeignReadOnly =
@@ -311,7 +438,7 @@ export function WarehouseUnitsView() {
               )}
             </div>
             <p className="mt-0.5 text-xs text-[#555d68]">
-              Generate QR/Barcode unik per unit fisik (Modul, Kabinet, Hardcase 6/12 slot), cek stok cabang lain, dan cetak stiker label.
+              Generate barcode garis terintegrasi langsung dengan Master Barang (tanpa input ulang), cek stok cabang lain, dan cetak stiker label.
             </p>
           </div>
 
@@ -321,7 +448,10 @@ export function WarehouseUnitsView() {
               icon={MapPin}
               ariaLabel="Filter cabang gudang"
               value={branchFilter}
-              onChange={setBranchFilter}
+              onChange={(val) => {
+                setBranchFilter(val);
+                setPage(1);
+              }}
               options={[
                 { value: "ALL", label: "Semua Cabang", icon: MapPin },
                 ...branchOptions.map((b) => ({
@@ -331,14 +461,14 @@ export function WarehouseUnitsView() {
                 })),
               ]}
             />
-            {selectedIds.length > 0 && (
+            {paginatedUnits.length > 0 && (
               <button
                 type="button"
-                onClick={openPrintSelected}
+                onClick={() => setPrintUnits(paginatedUnits)}
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#e4e7ec] bg-white px-3.5 text-xs font-semibold text-[#141c27] hover:border-[#f25f22] hover:text-[#f25f22]"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span>Cetak Stiker ({selectedIds.length})</span>
+                <span>Cetak Stiker ({paginatedUnits.length})</span>
               </button>
             )}
             <VisitigaButton type="button" size="sm" onClick={handleOpenBatch}>
@@ -380,7 +510,10 @@ export function WarehouseUnitsView() {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari kode barcode, serial number, atau nama perangkat..."
               className="h-9 w-full rounded-lg bg-[#eff4ff] pr-3 pl-8 text-xs text-[#141c27] focus:border-[#f25f22] focus:bg-white focus:outline-none"
             />
@@ -389,9 +522,10 @@ export function WarehouseUnitsView() {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={typeFilter}
-              onChange={(e) =>
-                setTypeFilter(e.target.value as UnitHardwareType | "ALL")
-              }
+              onChange={(e) => {
+                setTypeFilter(e.target.value as UnitHardwareType | "ALL");
+                setPage(1);
+              }}
               className="h-9 rounded-lg bg-[#eff4ff] px-3 text-xs font-medium text-[#141c27] focus:outline-none"
             >
               <option value="ALL">Semua Tipe Hardware</option>
@@ -404,9 +538,10 @@ export function WarehouseUnitsView() {
 
             <select
               value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as UnitStatus | "ALL")
-              }
+              onChange={(e) => {
+                setStatusFilter(e.target.value as UnitStatus | "ALL");
+                setPage(1);
+              }}
               className="h-9 rounded-lg bg-[#eff4ff] px-3 text-xs font-medium text-[#141c27] focus:outline-none"
             >
               <option value="ALL">Semua Status</option>
@@ -424,21 +559,7 @@ export function WarehouseUnitsView() {
             <table className="w-full min-w-[840px] text-left text-xs">
               <thead className="border-b border-[#e4e7ec] bg-[#fafbfd] text-[10.5px] font-bold tracking-wider text-[#555d68] uppercase">
                 <tr>
-                  <th className="w-10 px-4 py-3">
-                    <input
-                      type="checkbox"
-                      aria-label="Pilih semua unit"
-                      checked={
-                        units.length > 0 && selectedIds.length === units.length
-                      }
-                      onChange={(e) =>
-                        setSelectedIds(
-                          e.target.checked ? units.map((u) => u.id) : [],
-                        )
-                      }
-                    />
-                  </th>
-                  <th className="px-4 py-3">Barcode UID &amp; QR</th>
+                  <th className="px-4 py-3">Barcode UID (Garis)</th>
                   <th className="px-4 py-3">Nama Unit &amp; Tipe</th>
                   <th className="px-4 py-3">Gudang Asal</th>
                   <th className="px-4 py-3">Relasi Hardcase / Site</th>
@@ -450,48 +571,46 @@ export function WarehouseUnitsView() {
                 {loading ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={6}
                       className="px-5 py-10 text-center text-slate-400"
                     >
                       Memuat daftar unit barcode...
                     </td>
                   </tr>
-                ) : units.length === 0 ? (
+                ) : filteredUnits.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={6}
                       className="px-5 py-10 text-center text-slate-400"
                     >
-                      Belum ada unit barcode yang sesuai filter. Klik &quot;Generate Barcode Unit&quot; untuk mendaftarkan unit fisik baru.
+                      Belum ada unit barcode yang sesuai filter. Klik &quot;Generate Barcode Unit&quot; dan pilih barang dari Master Barang.
                     </td>
                   </tr>
                 ) : (
-                  units.map((u) => {
+                  paginatedUnits.map((u) => {
                     const editable = isSuperAdmin || u.branch === user.branch;
                     return (
                       <tr key={u.id} className="hover:bg-[#fafbfd]">
                         <td className="px-4 py-3">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(u.id)}
-                            onChange={() => toggleSelect(u.id)}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="rounded-lg border border-slate-200 bg-white p-1">
-                              <QRCodeSVG value={u.barcodeUid} size={36} />
+                          <div className="flex flex-col items-start gap-1">
+                            <div className="rounded-lg border border-slate-200 bg-white px-1.5 py-1">
+                              <LinearBarcode
+                                value={u.barcodeUid}
+                                barWidth={1.05}
+                                height={24}
+                                displayValue={false}
+                                margin={2}
+                                className="max-w-[190px]"
+                              />
                             </div>
-                            <div>
-                              <p className="font-mono text-[11px] font-bold text-[#141c27]">
-                                {u.barcodeUid}
+                            <p className="font-mono text-[11px] font-bold text-[#141c27]">
+                              {u.barcodeUid}
+                            </p>
+                            {u.serialNumber && (
+                              <p className="font-mono text-[10px] text-[#555d68]">
+                                SN: {u.serialNumber}
                               </p>
-                              {u.serialNumber && (
-                                <p className="font-mono text-[10px] text-[#555d68]">
-                                  SN: {u.serialNumber}
-                                </p>
-                              )}
-                            </div>
+                            )}
                           </div>
                         </td>
                         <td className="px-4 py-3">
@@ -561,11 +680,11 @@ export function WarehouseUnitsView() {
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              title="Cetak Stiker QR"
+                              title="Cetak Stiker Barcode"
                               onClick={() => setPrintUnits([u])}
                               className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-[#141c27] hover:border-[#f25f22] hover:text-[#f25f22]"
                             >
-                              <QrCode className="h-3.5 w-3.5" />
+                              <Barcode className="h-3.5 w-3.5" />
                             </button>
                             {editable ? (
                               <>
@@ -600,6 +719,12 @@ export function WarehouseUnitsView() {
               </tbody>
             </table>
           </div>
+          <TablePaginationBar
+            totalItems={filteredUnits.length}
+            page={safePage}
+            pageSize={UNITS_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       </div>
 
@@ -624,18 +749,107 @@ export function WarehouseUnitsView() {
             </div>
 
             <form onSubmit={handleCreateBatch} className="space-y-3.5">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141c27]">
-                  Nama Perangkat / Barang *
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={batchName}
-                  onChange={(e) => setBatchName(e.target.value)}
-                  placeholder="Contoh: Modul LED P3.9 / Hardcase 6-Slot"
-                  className={inputClass}
-                />
+              {isSuperAdmin && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                    Gudang Cabang *
+                  </label>
+                  <select
+                    value={batchBranch}
+                    onChange={(e) => {
+                      const nextBranch = e.target.value;
+                      setBatchBranch(nextBranch);
+                      const branchMatch = items.find(
+                        (it) => it.branch === nextBranch,
+                      );
+                      if (branchMatch) {
+                        applyMasterItemSelection(branchMatch);
+                      } else {
+                        setBatchItemId("");
+                      }
+                    }}
+                    className={inputClass}
+                  >
+                    {branchOptions.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                    Pilih Barang dari Master SKU *
+                  </label>
+                  <select
+                    required
+                    value={batchItemId}
+                    onChange={(e) => {
+                      const found = ownItemsForBatch.find(
+                        (it) => it.id === e.target.value,
+                      );
+                      if (found) applyMasterItemSelection(found);
+                      else setBatchItemId("");
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="">-- Pilih Barang Master SKU --</option>
+                    {ownItemsForBatch.map((it) => {
+                      const barcoded = availableBarcodedByItemId.get(it.id) ?? 0;
+                      const unbarcoded = Math.max(0, it.availableStock - barcoded);
+                      return (
+                        <option key={it.id} value={it.id}>
+                          {it.sku} — {it.name} (Stok: {it.availableStock}, Belum Barcode: {unbarcoded})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {ownItemsForBatch.length === 0 && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                    Belum ada barang di Master Barang untuk cabang ini. Tambahkan barang di menu <strong>Master Barang (SKU)</strong> terlebih dahulu.
+                  </p>
+                )}
+
+                {selectedMasterItem && selectedMasterStats && (
+                  <div className="rounded-xl border border-slate-200 bg-[#fafbfd] p-3 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-mono font-bold text-[#f25f22]">
+                        {selectedMasterItem.sku}
+                      </span>
+                      <span className="font-mono text-[#555d68]">
+                        Cabang {getBranchLabel(selectedMasterItem.branch)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs font-extrabold text-[#141c27]">
+                      {selectedMasterItem.name}
+                    </p>
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-center font-mono">
+                      <div className="rounded-lg bg-white p-1.5 ring-1 ring-slate-200/70">
+                        <p className="text-[9.5px] text-[#555d68]">Stok Master</p>
+                        <p className="font-bold text-[#141c27]">
+                          {selectedMasterItem.availableStock}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white p-1.5 ring-1 ring-slate-200/70">
+                        <p className="text-[9.5px] text-[#555d68]">Ber-Barcode</p>
+                        <p className="font-bold text-[#141c27]">
+                          {selectedMasterStats.barcoded}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white p-1.5 ring-1 ring-slate-200/70">
+                        <p className="text-[9.5px] text-[#555d68]">Belum Barcode</p>
+                        <p className="font-bold text-[#f25f22]">
+                          {selectedMasterStats.unbarcoded}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -660,13 +874,21 @@ export function WarehouseUnitsView() {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#141c27]">
-                    Jumlah Unit (1 - 200) *
+                    Jumlah Barcode *
                   </label>
                   <input
                     required
                     type="number"
                     min={1}
-                    max={200}
+                    max={
+                      selectedMasterStats && selectedMasterStats.unbarcoded > 0
+                        ? Math.min(200, selectedMasterStats.unbarcoded)
+                        : 200
+                    }
+                    disabled={
+                      Boolean(selectedMasterStats) &&
+                      selectedMasterStats!.unbarcoded <= 0
+                    }
                     value={batchQty}
                     onChange={(e) => setBatchQty(e.target.value)}
                     className={inputClass}
@@ -698,29 +920,23 @@ export function WarehouseUnitsView() {
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                {isSuperAdmin && (
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#141c27]">
-                      Gudang Cabang *
-                    </label>
-                    <select
-                      value={batchBranch}
-                      onChange={(e) => {
-                        setBatchBranch(e.target.value);
-                        setBatchItemId("");
-                      }}
-                      className={inputClass}
-                    >
-                      {branchOptions.map((b) => (
-                        <option key={b.value} value={b.value}>
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
+              {selectedMasterItem && selectedMasterStats && (
+                selectedMasterStats.unbarcoded > 0 ? (
+                  <div className="rounded-xl border border-[#f25f22]/30 bg-[#fff4ef] px-3 py-2 text-[11px] text-[#141c27]">
+                    <span className="font-bold text-[#f25f22]">
+                      Mode Labeling Stok Master:
+                    </span>{" "}
+                    Mencetak stiker barcode untuk stok yang sudah tersedia di Master Barang (stok Master tetap{" "}
+                    <strong>{selectedMasterItem.availableStock} unit</strong>).
                   </div>
-                )}
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                    Seluruh stok Master barang ini sudah memiliki barcode (<strong>0 tersisa</strong>). Tambahkan stok terlebih dahulu di menu <strong>Master Barang / Catat Stok Masuk</strong> jika ada barang baru.
+                  </div>
+                )
+              )}
 
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#141c27]">
                     Prefix Serial Number (Opsional)
@@ -733,37 +949,19 @@ export function WarehouseUnitsView() {
                     className={inputClass}
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141c27]">
-                  Hubungkan ke Master SKU (Sinkron Stok Otomatis)
-                </label>
-                <select
-                  value={batchItemId}
-                  onChange={(e) => setBatchItemId(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">-- Tidak dihubungkan ke Master SKU --</option>
-                  {ownItemsForBatch.map((it) => (
-                    <option key={it.id} value={it.id}>
-                      {it.sku} — {it.name} (Stok: {it.availableStock})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141c27]">
-                  Catatan (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={batchNotes}
-                  onChange={(e) => setBatchNotes(e.target.value)}
-                  placeholder="Contoh: Pengadaan Batch Des 2026"
-                  className={inputClass}
-                />
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+                    Catatan (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={batchNotes}
+                    onChange={(e) => setBatchNotes(e.target.value)}
+                    placeholder="Contoh: Labeling Rak A1"
+                    className={inputClass}
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -774,8 +972,18 @@ export function WarehouseUnitsView() {
                 >
                   Batal
                 </button>
-                <VisitigaButton type="submit" size="sm" disabled={submitting}>
-                  {submitting ? "Membuat Barcode..." : "Generate & Lihat Stiker"}
+                <VisitigaButton
+                  type="submit"
+                  size="sm"
+                  disabled={
+                    submitting ||
+                    !batchItemId ||
+                    Boolean(
+                      selectedMasterStats && selectedMasterStats.unbarcoded <= 0,
+                    )
+                  }
+                >
+                  {submitting ? "Membuat Barcode..." : "Generate & Cetak Stiker"}
                 </VisitigaButton>
               </div>
             </form>
@@ -874,17 +1082,17 @@ export function WarehouseUnitsView() {
         </div>
       )}
 
-      {/* MODAL / PRINT SHEET STIKER QR CODE */}
+      {/* MODAL / PRINT SHEET STIKER BARCODE GARIS */}
       {printUnits && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 p-4 print:static print:bg-white print:p-0">
           <div className="mx-auto max-w-4xl rounded-2xl bg-white p-6 shadow-xl print:max-w-none print:rounded-none print:p-0 print:shadow-none">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3 print:hidden">
               <div>
                 <h2 className="text-base font-extrabold text-[#141c27]">
-                  Cetak Stiker Label QR / Barcode ({printUnits.length} unit)
+                  Cetak Stiker Barcode Garis ({printUnits.length} unit)
                 </h2>
                 <p className="text-xs text-[#555d68]">
-                  Tempelkan stiker pada fisik unit atau Hardcase untuk dipindai kamera saat packing dan pengiriman project.
+                  Tempelkan stiker barcode garis (Code 128) pada fisik unit atau Hardcase untuk dipindai scanner USB atau kamera smartphone.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -906,28 +1114,40 @@ export function WarehouseUnitsView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 print:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2">
               {printUnits.map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center gap-3 rounded-xl border border-dashed border-slate-400 p-3 break-inside-avoid"
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-dashed border-slate-400 bg-white p-3 break-inside-avoid"
                 >
-                  <QRCodeSVG value={u.barcodeUid} size={74} />
-                  <div className="min-w-0 flex-1 text-[10px]">
-                    <p className="font-mono text-[9px] font-bold uppercase text-[#f25f22]">
-                      VISITIGA · {getBranchLabel(u.branch)}
-                    </p>
-                    <p className="truncate text-xs font-extrabold text-[#141c27]">
+                  <div className="min-w-0 text-[10px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[9px] font-bold uppercase text-[#f25f22]">
+                        VISITIGA · {getBranchLabel(u.branch)}
+                      </p>
+                      <span className="font-mono text-[9px] font-bold text-[#555d68]">
+                        {u.unitType}
+                        {u.capacity ? ` (${u.capacity} Slot)` : ""}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs font-extrabold text-[#141c27]">
                       {u.name}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10px] font-bold text-[#141c27]">
-                      {u.barcodeUid}
-                    </p>
-                    <p className="font-mono text-[9.5px] text-[#555d68]">
-                      {u.unitType}
-                      {u.capacity ? ` (${u.capacity} Slot)` : ""}
-                      {u.serialNumber ? ` · ${u.serialNumber}` : ""}
-                    </p>
+                    {u.serialNumber && (
+                      <p className="font-mono text-[9.5px] text-[#555d68]">
+                        SN: {u.serialNumber}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex justify-center border-t border-slate-100 pt-2">
+                    <LinearBarcode
+                      value={u.barcodeUid}
+                      barWidth={1.45}
+                      height={46}
+                      displayValue
+                      fontSize={11}
+                      margin={4}
+                    />
                   </div>
                 </div>
               ))}

@@ -72,9 +72,9 @@ export function buildSerializedBarcodeUid(
 }
 
 export class CreateUnitsBatchDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Nama perangkat/unit wajib diisi.' })
-  name: string;
+  name?: string;
 
   @IsEnum(UnitHardwareType, {
     message:
@@ -375,6 +375,7 @@ export class WarehouseUnitsService {
       }
     }
 
+    let linkedItemName: string | null = null;
     if (dto.itemId) {
       const linkedItem = await this.prisma.inventoryItem.findUnique({
         where: { id: dto.itemId },
@@ -388,6 +389,14 @@ export class WarehouseUnitsService {
           `SKU "${linkedItem.sku}" berada di cabang ${linkedItem.branch}, tidak sesuai dengan cabang unit (${targetBranch}).`,
         );
       }
+      linkedItemName = linkedItem.name;
+    }
+
+    const resolvedName = dto.name?.trim() || linkedItemName;
+    if (!resolvedName) {
+      throw new BadRequestException(
+        'Nama perangkat wajib diisi jika tidak dihubungkan ke Master Barang.',
+      );
     }
 
     const createdUnits = await this.prisma.$transaction(async (tx) => {
@@ -409,7 +418,7 @@ export class WarehouseUnitsService {
         unitsToCreate.push({
           barcodeUid: code,
           serialNumber,
-          name: dto.name.trim(),
+          name: resolvedName,
           unitType: dto.unitType,
           branch: targetBranch,
           capacity:
@@ -517,7 +526,11 @@ export class WarehouseUnitsService {
     return this.enrichUnit(updated);
   }
 
-  async removeUnit(id: string, currentUser?: AuthenticatedUser) {
+  async removeUnit(
+    id: string,
+    currentUser?: AuthenticatedUser,
+    decrementStock = false,
+  ) {
     const existing = await this.prisma.inventoryUnit.findUnique({
       where: { id },
       include: { childCabinets: { select: { id: true } } },
@@ -539,7 +552,11 @@ export class WarehouseUnitsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      if (existing.itemId && existing.status === UnitStatus.AVAILABLE) {
+      if (
+        decrementStock &&
+        existing.itemId &&
+        existing.status === UnitStatus.AVAILABLE
+      ) {
         const linked = await tx.inventoryItem.findUnique({
           where: { id: existing.itemId },
           select: { id: true, availableStock: true },
