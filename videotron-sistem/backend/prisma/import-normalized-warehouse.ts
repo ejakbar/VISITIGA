@@ -1309,14 +1309,7 @@ async function main() {
           branch: entry.branch,
         },
       },
-      update: {
-        name: entry.name,
-        category: entry.category,
-        subCategoryId,
-        availableStock: entry.availableStock,
-        installedStock: entry.installedStock ?? 0,
-        description: entry.description,
-      },
+      update: {},
       create: {
         sku: entry.sku,
         branch: entry.branch,
