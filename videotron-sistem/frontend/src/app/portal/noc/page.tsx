@@ -23,11 +23,14 @@ import {
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
+import { SiteManifestPanel } from "@/components/portal/site-manifest-panel";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import {
+  fetchNocSiteManifest,
   fetchNocSites,
   triggerSiteHeartbeat,
   verifyNocSite,
+  type SiteProjectManifestDto,
   type SiteStatus,
   type VideotronSiteDto,
 } from "@/lib/portal-api";
@@ -60,8 +63,26 @@ function NocMonitoringContent() {
   const [error, setError] = useState<string | null>(null);
 
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
+  const [selectedManifest, setSelectedManifest] =
+    useState<SiteProjectManifestDto | null>(null);
   const [verifyNotesInput, setVerifyNotesInput] = useState("");
   const [verifying, setVerifying] = useState(false);
+
+  const selectedSiteId = selectedSite?.id;
+  useEffect(() => {
+    if (!selectedSiteId) return;
+    let active = true;
+    void fetchNocSiteManifest(selectedSiteId)
+      .then((m) => {
+        if (active) setSelectedManifest(m);
+      })
+      .catch(() => {
+        if (active) setSelectedManifest(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedSiteId, lastEvent]);
 
   const loadSites = useCallback(async () => {
     setLoading(true);
@@ -469,6 +490,17 @@ function NocMonitoringContent() {
                     isPic ? () => setCctvModalSite(selectedSite) : undefined
                   }
                   configureLabel="Add Path CCTV"
+                />
+              </div>
+
+              {/* 3. Daftar Perangkat Terpasang (Project Manifest) */}
+              <div className="space-y-2">
+                <p className="font-mono text-[10.5px] font-bold text-slate-500">
+                  3. DAFTAR PERANGKAT TERPASANG (PROJECT MANIFEST)
+                </p>
+                <SiteManifestPanel
+                  manifest={selectedManifest ?? undefined}
+                  compact
                 />
               </div>
 

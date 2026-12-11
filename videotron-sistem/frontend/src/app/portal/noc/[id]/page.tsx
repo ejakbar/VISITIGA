@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
+import { SiteManifestPanel } from "@/components/portal/site-manifest-panel";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
 import {
@@ -592,6 +593,26 @@ function NocSiteDetailContent() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Daftar Perangkat Terpasang (Project Manifest & Asal Gudang) */}
+      <div className={`${cardClass} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e4e7ec] pb-3">
+          <div>
+            <h2 className="text-sm font-bold text-[#141c27]">
+              Daftar Perangkat Terpasang (Project Manifest)
+            </h2>
+            <p className="text-[11px] text-[#555d68]">
+              Menampilkan seluruh Hardcase (beserta isi kabinet) dan unit perangkat beserta asal gudang cabangnya.
+            </p>
+          </div>
+          {site.projectManifest && (
+            <span className="rounded-full bg-[#fff4ef] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#f25f22]">
+              {site.projectManifest.totalUnits} unit aktif
+            </span>
+          )}
+        </div>
+        <SiteManifestPanel manifest={site.projectManifest} />
       </div>
 
       {/* Bottom: Related NOC Tickets */}

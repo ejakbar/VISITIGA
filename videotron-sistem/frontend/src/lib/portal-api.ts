@@ -424,6 +424,44 @@ export function verifyTicket(
 // ==========================================
 export type SiteStatus = "NORMAL" | "NEEDS_ATTENTION";
 
+export interface ManifestUnitSummaryDto {
+  id: string;
+  barcodeUid: string;
+  serialNumber: string | null;
+  name: string;
+  unitType: UnitHardwareType;
+  branch: Branch;
+  capacity: number | null;
+  status: UnitStatus;
+  parentHardcaseId: string | null;
+}
+
+export interface ProjectManifestEntryDto {
+  id: string;
+  unitId: string;
+  siteId: string;
+  sourceBranch: Branch;
+  ticketId: string | null;
+  checkoutAt: string;
+  returnedAt: string | null;
+  conditionNote: string | null;
+  unit: ManifestUnitSummaryDto;
+  scannedBy: { id: string; name: string; username: string } | null;
+  ticket: { id: string; title: string; status: TicketStatus } | null;
+}
+
+export interface SiteProjectManifestDto {
+  totalUnits: number;
+  sourceBranches: Branch[];
+  hardcases: Array<
+    ProjectManifestEntryDto & {
+      packedCabinets: ProjectManifestEntryDto[];
+    }
+  >;
+  standaloneUnits: ProjectManifestEntryDto[];
+  items: ProjectManifestEntryDto[];
+}
+
 export interface VideotronSiteDto {
   id: string;
   name: string;
@@ -449,7 +487,9 @@ export interface VideotronSiteDto {
   createdAt: string;
   updatedAt: string;
   activeTicketCount?: number;
+  activeManifestCount?: number;
   tickets?: TicketDto[];
+  projectManifest?: SiteProjectManifestDto;
 }
 
 export interface NocSummaryDto {
@@ -471,6 +511,10 @@ export function fetchNocSummary() {
 
 export function fetchNocSiteById(id: string) {
   return portalJson<VideotronSiteDto>(`/noc/sites/${id}`);
+}
+
+export function fetchNocSiteManifest(id: string) {
+  return portalJson<SiteProjectManifestDto>(`/noc/sites/${id}/manifest`);
 }
 
 export function createNocSite(payload: {
@@ -545,6 +589,183 @@ export function triggerSiteHeartbeat(
 // ==========================================
 // WAREHOUSE & INVENTORY
 // ==========================================
+export type UnitHardwareType =
+  | "HARDCASE"
+  | "CABINET"
+  | "MODULE"
+  | "PROCESSOR"
+  | "CABLE"
+  | "OTHER";
+
+export type UnitStatus = "AVAILABLE" | "DEPLOYED" | "MAINTENANCE" | "DAMAGED";
+export type HardcaseFillStatus = "EMPTY" | "PARTIAL" | "FULL";
+
+export interface InventoryUnitDto {
+  id: string;
+  barcodeUid: string;
+  serialNumber: string | null;
+  name: string;
+  unitType: UnitHardwareType;
+  branch: Branch;
+  capacity: number | null;
+  status: UnitStatus;
+  notes: string | null;
+  itemId: string | null;
+  parentHardcaseId: string | null;
+  childCount: number;
+  fillStatus: HardcaseFillStatus | null;
+  createdAt: string;
+  updatedAt: string;
+  item?: {
+    id: string;
+    sku: string;
+    name: string;
+    branch: Branch;
+    category: ItemCategory;
+  } | null;
+  parentHardcase?: {
+    id: string;
+    barcodeUid: string;
+    name: string;
+    capacity: number | null;
+    status: UnitStatus;
+    branch: Branch;
+  } | null;
+  childCabinets?: Array<{
+    id: string;
+    barcodeUid: string;
+    serialNumber: string | null;
+    name: string;
+    unitType: UnitHardwareType;
+    status: UnitStatus;
+    branch: Branch;
+  }>;
+  activeManifest?: {
+    id: string;
+    siteId: string;
+    sourceBranch: Branch;
+    checkoutAt: string;
+    returnedAt: string | null;
+    conditionNote: string | null;
+    site: { id: string; name: string; location: string };
+    scannedBy: { id: string; name: string; username: string } | null;
+  } | null;
+}
+
+export function fetchSerializedUnits(params?: {
+  branch?: Branch;
+  unitType?: UnitHardwareType;
+  status?: UnitStatus;
+  search?: string;
+  itemId?: string;
+  unpackedOnly?: boolean;
+}) {
+  const sp = new URLSearchParams();
+  if (params?.branch) sp.set("branch", params.branch);
+  if (params?.unitType) sp.set("unitType", params.unitType);
+  if (params?.status) sp.set("status", params.status);
+  if (params?.search) sp.set("search", params.search);
+  if (params?.itemId) sp.set("itemId", params.itemId);
+  if (params?.unpackedOnly) sp.set("unpackedOnly", "true");
+  const qs = sp.toString() ? `?${sp.toString()}` : "";
+  return portalJson<InventoryUnitDto[]>(`/warehouse/units${qs}`);
+}
+
+export function fetchUnitByBarcode(barcodeUid: string) {
+  return portalJson<InventoryUnitDto>(
+    `/warehouse/units/barcode/${encodeURIComponent(barcodeUid.trim().toUpperCase())}`,
+  );
+}
+
+export function createSerializedUnitsBatch(payload: {
+  name: string;
+  unitType: UnitHardwareType;
+  quantity: number;
+  branch?: Branch;
+  capacity?: number;
+  itemId?: string;
+  serialPrefix?: string;
+  notes?: string;
+  syncItemStock?: boolean;
+}) {
+  return portalJson<{ count: number; branch: Branch; units: InventoryUnitDto[] }>(
+    "/warehouse/units/batch",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function updateSerializedUnit(
+  id: string,
+  payload: Partial<{
+    name: string;
+    serialNumber: string;
+    status: "AVAILABLE" | "MAINTENANCE" | "DAMAGED";
+    capacity: number;
+    notes: string;
+  }>,
+) {
+  return portalJson<InventoryUnitDto>(`/warehouse/units/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteSerializedUnit(id: string) {
+  return portalJson<{ deleted: boolean; id: string }>(`/warehouse/units/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export function packHardcaseCabinets(payload: {
+  hardcaseBarcode: string;
+  cabinetBarcodes: string[];
+}) {
+  return portalJson<InventoryUnitDto>("/warehouse/units/pack", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function unpackHardcaseCabinet(cabinetBarcode: string) {
+  return portalJson<InventoryUnitDto>("/warehouse/units/unpack", {
+    method: "POST",
+    body: JSON.stringify({ cabinetBarcode }),
+  });
+}
+
+export function outboundScanUnitsToSite(payload: {
+  siteId: string;
+  barcodes: string[];
+  ticketId?: string;
+  conditionNote?: string;
+}) {
+  return portalJson<{
+    site: { id: string; name: string; location: string };
+    deployedCount: number;
+  }>("/warehouse/manifests/outbound", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function returnScanUnitsFromSite(payload: {
+  barcodes: string[];
+  conditionStatus?: "AVAILABLE" | "MAINTENANCE" | "DAMAGED";
+  conditionNote?: string;
+}) {
+  return portalJson<{
+    returnedCount: number;
+    conditionStatus: UnitStatus;
+    returnedUnitIds: string[];
+  }>("/warehouse/manifests/return", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export type ItemCategory = "SPAREPART_ASSET" | "TOOLS_EQUIPMENT" | "CONSUMABLE";
 export type MovementType =
   | "IN"

@@ -23,6 +23,8 @@ import {
   MovementType,
   Prisma,
   Role,
+  UnitHardwareType,
+  UnitStatus,
   WarehouseSubCategory,
 } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -53,6 +55,15 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../common/decorators/current-user.decorator';
+import {
+  CreateUnitsBatchDto,
+  OutboundScanDto,
+  PackHardcaseDto,
+  ReturnScanDto,
+  UnpackCabinetDto,
+  UpdateSerializedUnitDto,
+  WarehouseUnitsService,
+} from './warehouse-units.service';
 
 export function calculateMinStockAlert(
   installedStock: number,
@@ -354,7 +365,7 @@ export class WarehouseService {
     }
   }
 
-  async findOneItem(id: string, currentUser?: AuthenticatedUser) {
+  async findOneItem(id: string) {
     const item = await this.prisma.inventoryItem.findUnique({
       where: { id },
       include: {
@@ -375,8 +386,6 @@ export class WarehouseService {
         `Barang inventaris dengan ID "${id}" tidak ditemukan.`,
       );
     }
-
-    this.assertBranchAccess(item.branch, currentUser);
 
     return enrichInventoryItem(item);
   }
@@ -1190,7 +1199,10 @@ export class WarehouseService {
 
 @Controller('warehouse')
 export class WarehouseController {
-  constructor(private readonly warehouseService: WarehouseService) {}
+  constructor(
+    private readonly warehouseService: WarehouseService,
+    private readonly unitsService: WarehouseUnitsService,
+  ) {}
 
   // Sub-Categories
   @Get('sub-categories')
@@ -1220,14 +1232,19 @@ export class WarehouseController {
     return this.warehouseService.removeSubCategory(id);
   }
 
+  // Cross-Branch Read-Only visibility untuk Role GUDANG & SUPER_ADMIN
   private resolveBranchFilter(
     user: AuthenticatedUser,
     requestedBranch?: string,
   ): string | undefined {
-    const validBranch = requestedBranch?.trim()
-      ? normalizeBranchCode(requestedBranch) || undefined
-      : undefined;
-    if (user.role === Role.SUPER_ADMIN) {
+    const raw = requestedBranch?.trim();
+    if (raw && raw.toUpperCase() === 'ALL') {
+      return user.role === Role.SUPER_ADMIN || user.role === Role.GUDANG
+        ? undefined
+        : user.branch;
+    }
+    const validBranch = raw ? normalizeBranchCode(raw) || undefined : undefined;
+    if (user.role === Role.SUPER_ADMIN || user.role === Role.GUDANG) {
       return validBranch;
     }
     return user.branch;
@@ -1271,11 +1288,8 @@ export class WarehouseController {
 
   @Get('items/:id')
   @Roles(Role.GUDANG, Role.PIC)
-  findOneItem(
-    @Param('id') id: string,
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.warehouseService.findOneItem(id, user);
+  findOneItem(@Param('id') id: string) {
+    return this.warehouseService.findOneItem(id);
   }
 
   @Post('items')
@@ -1413,11 +1427,114 @@ export class WarehouseController {
 
     res.end(buffer);
   }
+
+  // ==========================================
+  // SERIALIZED UNITS, HARDCASE PACKING & PROJECT MANIFEST
+  // ==========================================
+  @Get('units')
+  @Roles(Role.GUDANG, Role.PIC)
+  findAllUnits(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('branch') branch?: string,
+    @Query('unitType') unitType?: UnitHardwareType,
+    @Query('status') status?: UnitStatus,
+    @Query('search') search?: string,
+    @Query('itemId') itemId?: string,
+    @Query('unpackedOnly') unpackedOnly?: string,
+  ) {
+    const validType =
+      unitType && Object.values(UnitHardwareType).includes(unitType)
+        ? unitType
+        : undefined;
+    const validStatus =
+      status && Object.values(UnitStatus).includes(status)
+        ? status
+        : undefined;
+
+    return this.unitsService.findAllUnits({
+      branch: this.resolveBranchFilter(user, branch),
+      unitType: validType,
+      status: validStatus,
+      search,
+      itemId,
+      unpackedOnly: unpackedOnly === 'true',
+    });
+  }
+
+  @Get('units/barcode/:barcodeUid')
+  @Roles(Role.GUDANG, Role.PIC)
+  findUnitByBarcode(@Param('barcodeUid') barcodeUid: string) {
+    return this.unitsService.findByBarcode(barcodeUid);
+  }
+
+  @Post('units/batch')
+  @Roles(Role.GUDANG)
+  createUnitsBatch(
+    @Body() dto: CreateUnitsBatchDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.createUnitsBatch(dto, user);
+  }
+
+  @Patch('units/:id')
+  @Roles(Role.GUDANG)
+  updateSerializedUnit(
+    @Param('id') id: string,
+    @Body() dto: UpdateSerializedUnitDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.updateUnit(id, dto, user);
+  }
+
+  @Delete('units/:id')
+  @Roles(Role.GUDANG)
+  removeSerializedUnit(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.removeUnit(id, user);
+  }
+
+  @Post('units/pack')
+  @Roles(Role.GUDANG)
+  packHardcaseCabinets(
+    @Body() dto: PackHardcaseDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.packCabinets(dto, user);
+  }
+
+  @Post('units/unpack')
+  @Roles(Role.GUDANG)
+  unpackHardcaseCabinet(
+    @Body() dto: UnpackCabinetDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.unpackCabinet(dto, user);
+  }
+
+  @Post('manifests/outbound')
+  @Roles(Role.GUDANG)
+  outboundScanToNocSite(
+    @Body() dto: OutboundScanDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.outboundScanToSite(dto, user);
+  }
+
+  @Post('manifests/return')
+  @Roles(Role.GUDANG)
+  returnScanFromNocSite(
+    @Body() dto: ReturnScanDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.unitsService.returnScanFromSite(dto, user);
+  }
 }
 
 @Module({
   controllers: [WarehouseController],
-  providers: [WarehouseService],
-  exports: [WarehouseService],
+  providers: [WarehouseService, WarehouseUnitsService],
+  exports: [WarehouseService, WarehouseUnitsService],
 })
 export class WarehouseModule {}

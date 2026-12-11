@@ -174,7 +174,9 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
   const [report, setReport] = useState<MonthlyWarehouseReportDto | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const [branchFilter, setBranchFilter] = useState<Branch | "ALL">("ALL");
+  const [branchFilter, setBranchFilter] = useState<Branch | "ALL">(
+    user.role === "SUPER_ADMIN" ? "ALL" : (user.branch ?? "ALL"),
+  );
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<ItemCategory | "ALL">(
     "ALL",
@@ -224,20 +226,17 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const activeBranch = isSuperAdmin
-        ? branchFilter === "ALL"
-          ? undefined
-          : branchFilter
-        : user.branch;
+      const activeBranch = branchFilter === "ALL" ? "ALL" : branchFilter;
       const [itemList, alertList, subList, movList, monthlyRep] =
         await Promise.all([
           fetchWarehouseItems({ branch: activeBranch }),
           fetchWarehouseAlerts(activeBranch),
           fetchWarehouseSubCategories(),
           fetchWarehouseMovements({ branch: activeBranch }),
-          fetchMonthlyWarehouseReport(reportMonth, activeBranch).catch(
-            () => null,
-          ),
+          fetchMonthlyWarehouseReport(
+            reportMonth,
+            activeBranch === "ALL" ? undefined : activeBranch,
+          ).catch(() => null),
         ]);
       setItems(itemList);
       setAlerts(alertList);
@@ -258,7 +257,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
     } finally {
       setLoading(false);
     }
-  }, [reportMonth, isSuperAdmin, branchFilter, user.branch]);
+  }, [reportMonth, branchFilter]);
 
   useEffect(() => {
     void loadAll();
@@ -497,7 +496,7 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
       await downloadWarehouseReportFile(
         format,
         reportMonth,
-        isSuperAdmin && branchFilter !== "ALL" ? branchFilter : undefined,
+        branchFilter !== "ALL" ? branchFilter : undefined,
       );
     } catch (err) {
       setError(
@@ -529,23 +528,21 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isSuperAdmin && (
-            <FilterDropdown
-              size="md"
-              icon={MapPin}
-              ariaLabel="Filter cabang gudang"
-              value={branchFilter}
-              onChange={setBranchFilter}
-              options={[
-                { value: "ALL", label: "Semua Cabang", icon: MapPin },
-                ...branchOptions.map((b) => ({
-                  value: b.value,
-                  label: b.label,
-                  icon: MapPin,
-                })),
-              ]}
-            />
-          )}
+          <FilterDropdown
+            size="md"
+            icon={MapPin}
+            ariaLabel="Filter cabang gudang"
+            value={branchFilter}
+            onChange={setBranchFilter}
+            options={[
+              { value: "ALL", label: "Semua Cabang", icon: MapPin },
+              ...branchOptions.map((b) => ({
+                value: b.value,
+                label: b.label,
+                icon: MapPin,
+              })),
+            ]}
+          />
           {(section === "overview" || section === "master") && (
             <VisitigaButton type="button" size="sm" onClick={openAddItem}>
               <Plus className="h-3.5 w-3.5" />
@@ -554,6 +551,20 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
           )}
         </div>
       </div>
+
+      {!isSuperAdmin && user.branch && branchFilter !== user.branch && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-900">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+          <span>
+            <strong>Mode Read-Only Lintas Cabang:</strong> Anda sedang melihat stok{" "}
+            {branchFilter === "ALL"
+              ? "seluruh cabang"
+              : getBranchLabel(branchFilter)}
+            . Tambah, Edit, Hapus, Mutasi, dan Stock Opname hanya aktif untuk unit
+            milik Gudang <strong>{getBranchLabel(user.branch)}</strong>.
+          </span>
+        </div>
+      )}
 
       {feedback && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
@@ -703,25 +714,31 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                               {a.minStockAlert}
                             </td>
                             <td className="px-5 py-3 text-right">
-                              <RowKebabMenu
-                                actions={[
-                                  {
-                                    label: "Edit Barang",
-                                    icon: Pencil,
-                                    onClick: () => openEditItem(a),
-                                  },
-                                  {
-                                    label: "Stock Opname",
-                                    icon: ClipboardCheck,
-                                    href: "/portal/warehouse/opname",
-                                  },
-                                  {
-                                    label: "Catat Stok Masuk",
-                                    icon: ArrowDownLeft,
-                                    href: "/portal/warehouse/movements",
-                                  },
-                                ]}
-                              />
+                              {isSuperAdmin || a.branch === user.branch ? (
+                                <RowKebabMenu
+                                  actions={[
+                                    {
+                                      label: "Edit Barang",
+                                      icon: Pencil,
+                                      onClick: () => openEditItem(a),
+                                    },
+                                    {
+                                      label: "Stock Opname",
+                                      icon: ClipboardCheck,
+                                      href: "/portal/warehouse/opname",
+                                    },
+                                    {
+                                      label: "Catat Stok Masuk",
+                                      icon: ArrowDownLeft,
+                                      href: "/portal/warehouse/movements",
+                                    },
+                                  ]}
+                                />
+                              ) : (
+                                <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                                  Read-Only ({getBranchLabel(a.branch)})
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -846,31 +863,37 @@ export function WarehouseView({ section }: { section: WarehouseSection }) {
                             {it.minStockAlert} ({it.minStockPercent}%)
                           </td>
                           <td className="px-5 py-3 text-right">
-                            <RowKebabMenu
-                              actions={[
-                                {
-                                  label: "Edit Barang",
-                                  icon: Pencil,
-                                  onClick: () => openEditItem(it),
-                                },
-                                {
-                                  label: "Stock Opname",
-                                  icon: ClipboardCheck,
-                                  href: "/portal/warehouse/opname",
-                                },
-                                {
-                                  label: "Catat Stok Masuk",
-                                  icon: ArrowDownLeft,
-                                  href: "/portal/warehouse/movements",
-                                },
-                                {
-                                  label: "Hapus SKU",
-                                  icon: Trash2,
-                                  danger: true,
-                                  onClick: () => void handleDeleteItem(it),
-                                },
-                              ]}
-                            />
+                            {isSuperAdmin || it.branch === user.branch ? (
+                              <RowKebabMenu
+                                actions={[
+                                  {
+                                    label: "Edit Barang",
+                                    icon: Pencil,
+                                    onClick: () => openEditItem(it),
+                                  },
+                                  {
+                                    label: "Stock Opname",
+                                    icon: ClipboardCheck,
+                                    href: "/portal/warehouse/opname",
+                                  },
+                                  {
+                                    label: "Catat Stok Masuk",
+                                    icon: ArrowDownLeft,
+                                    href: "/portal/warehouse/movements",
+                                  },
+                                  {
+                                    label: "Hapus SKU",
+                                    icon: Trash2,
+                                    danger: true,
+                                    onClick: () => void handleDeleteItem(it),
+                                  },
+                                ]}
+                              />
+                            ) : (
+                              <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                                Read-Only ({getBranchLabel(it.branch)})
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))

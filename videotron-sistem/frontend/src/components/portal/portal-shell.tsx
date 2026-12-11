@@ -29,6 +29,8 @@ import {
   LogOut,
   Map as MapIcon,
   Menu,
+  QrCode,
+  ScanLine,
   Settings,
   Ticket,
   Users,
@@ -156,6 +158,18 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Master Barang (SKU)",
         href: "/portal/warehouse/master",
         icon: Box,
+        roles: ["SUPER_ADMIN", "GUDANG"],
+      },
+      {
+        label: "Barcode & Unit Fisik",
+        href: "/portal/warehouse/units",
+        icon: QrCode,
+        roles: ["SUPER_ADMIN", "GUDANG"],
+      },
+      {
+        label: "Packing & Scan Project",
+        href: "/portal/warehouse/scanner",
+        icon: ScanLine,
         roles: ["SUPER_ADMIN", "GUDANG"],
       },
       {

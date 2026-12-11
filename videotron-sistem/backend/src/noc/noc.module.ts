@@ -398,6 +398,9 @@ export class NocService {
                   status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS] },
                 },
               },
+              manifests: {
+                where: { returnedAt: null },
+              },
             },
           },
         },
@@ -429,6 +432,7 @@ export class NocService {
       return {
         ...this.enrichSite(site, canReveal),
         activeTicketCount: site._count.tickets,
+        activeManifestCount: site._count.manifests,
       };
     });
   }
@@ -446,6 +450,70 @@ export class NocService {
       total,
       normalCount,
       needsAttentionCount,
+    };
+  }
+
+  async getSiteProjectManifest(siteId: string) {
+    const manifests = await this.prisma.projectManifest.findMany({
+      where: { siteId, returnedAt: null },
+      include: {
+        unit: {
+          select: {
+            id: true,
+            barcodeUid: true,
+            serialNumber: true,
+            name: true,
+            unitType: true,
+            branch: true,
+            capacity: true,
+            status: true,
+            parentHardcaseId: true,
+          },
+        },
+        scannedBy: {
+          select: { id: true, name: true, username: true },
+        },
+        ticket: {
+          select: { id: true, title: true, status: true },
+        },
+      },
+      orderBy: [{ checkoutAt: 'desc' }],
+    });
+
+    const sourceBranches = Array.from(
+      new Set(manifests.map((m) => m.sourceBranch)),
+    );
+
+    const cabinetsByHardcase = new Map<string, typeof manifests>();
+    for (const m of manifests) {
+      if (m.unit.parentHardcaseId) {
+        const list = cabinetsByHardcase.get(m.unit.parentHardcaseId) ?? [];
+        list.push(m);
+        cabinetsByHardcase.set(m.unit.parentHardcaseId, list);
+      }
+    }
+
+    const deployedUnitIds = new Set(manifests.map((m) => m.unitId));
+
+    const hardcases = manifests
+      .filter((m) => m.unit.unitType === 'HARDCASE')
+      .map((m) => ({
+        ...m,
+        packedCabinets: cabinetsByHardcase.get(m.unitId) ?? [],
+      }));
+
+    const standaloneUnits = manifests.filter(
+      (m) =>
+        m.unit.unitType !== 'HARDCASE' &&
+        (!m.unit.parentHardcaseId || !deployedUnitIds.has(m.unit.parentHardcaseId)),
+    );
+
+    return {
+      totalUnits: manifests.length,
+      sourceBranches,
+      hardcases,
+      standaloneUnits,
+      items: manifests,
     };
   }
 
@@ -482,13 +550,17 @@ export class NocService {
           t.picId === currentUser.id && t.status === TicketStatus.IN_PROGRESS,
       );
 
-    const liveHeartbeat = await this.redisService.getJson<Record<string, unknown>>(
-      `noc:site:${site.id}:heartbeat`,
-    );
+    const [liveHeartbeat, projectManifest] = await Promise.all([
+      this.redisService.getJson<Record<string, unknown>>(
+        `noc:site:${site.id}:heartbeat`,
+      ),
+      this.getSiteProjectManifest(site.id),
+    ]);
 
     return {
       ...this.enrichSite(site, Boolean(isAdmin || hasActiveTicketForSite)),
       liveHeartbeat,
+      projectManifest,
     };
   }
 
@@ -833,6 +905,12 @@ export class NocController {
   @Roles(Role.ADMIN, Role.PIC, Role.GUDANG)
   findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.nocService.findOneSite(id, user);
+  }
+
+  @Get(':id/manifest')
+  @Roles(Role.ADMIN, Role.PIC, Role.GUDANG)
+  findManifest(@Param('id') id: string) {
+    return this.nocService.getSiteProjectManifest(id);
   }
 
   @Public()

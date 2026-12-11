@@ -47,9 +47,10 @@ model User {
   lastLoginAt         DateTime?
   tickets             Ticket[]        @relation("PicTickets")
   verifiedTickets     Ticket[]        @relation("VerifiedTickets")
-  verifiedSites       VideotronSite[] @relation("VerifiedSites")
+  verifiedSites       VideotronSite[]   @relation("VerifiedSites")
   stockMovements      StockMovement[]
-  createdAt           DateTime        @default(now())
+  scannedManifests    ProjectManifest[] @relation("ScannedManifests")
+  createdAt           DateTime          @default(now())
   updatedAt           DateTime        @updatedAt
 }
 
@@ -146,6 +147,7 @@ model InventoryItem {
   description    String?               @db.Text
   lastOpnameAt   DateTime?
   movements      StockMovement[]
+  units          InventoryUnit[]
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
@@ -196,6 +198,7 @@ model VideotronSite {
   verifiedBy         User?              @relation("VerifiedSites", fields: [verifiedById], references: [id], onDelete: SetNull)
   verifiedAt         DateTime?
   tickets            Ticket[]
+  manifests          ProjectManifest[]
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 }
@@ -232,6 +235,72 @@ model Ticket {
   verifiedBy         User?              @relation("VerifiedTickets", fields: [verifiedById], references: [id], onDelete: SetNull)
   verifiedAt         DateTime?
   stockMovements     StockMovement[]
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  manifests          ProjectManifest[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+// ==========================================
+// 6. SERIALIZED BARCODE, HARDCASE & PROJECT MANIFEST
+// ==========================================
+enum UnitHardwareType {
+  HARDCASE
+  CABINET
+  MODULE
+  PROCESSOR
+  CABLE
+  OTHER
+}
+
+enum UnitStatus {
+  AVAILABLE
+  DEPLOYED
+  MAINTENANCE
+  DAMAGED
+}
+
+model InventoryUnit {
+  id               String            @id @default(uuid())
+  barcodeUid       String            @unique
+  serialNumber     String?
+  name             String
+  unitType         UnitHardwareType  @default(CABINET)
+  branch           String            @default("BANDUNG")
+  capacity         Int?              // Khusus HARDCASE: 6 atau 12 slot kabinet
+  status           UnitStatus        @default(AVAILABLE)
+  notes            String?           @db.Text
+  itemId           String?
+  item             InventoryItem?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  parentHardcaseId String?
+  parentHardcase   InventoryUnit?    @relation("HardcaseChildren", fields: [parentHardcaseId], references: [id], onDelete: SetNull)
+  childCabinets    InventoryUnit[]   @relation("HardcaseChildren")
+  manifests        ProjectManifest[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([branch, status])
+  @@index([unitType])
+  @@index([parentHardcaseId])
+}
+
+model ProjectManifest {
+  id            String        @id @default(uuid())
+  unitId        String
+  unit          InventoryUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  siteId        String
+  site          VideotronSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  sourceBranch  String
+  scannedById   String?
+  scannedBy     User?         @relation("ScannedManifests", fields: [scannedById], references: [id], onDelete: SetNull)
+  ticketId      String?
+  ticket        Ticket?       @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  checkoutAt    DateTime      @default(now())
+  returnedAt    DateTime?
+  conditionNote String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([siteId, returnedAt])
+  @@index([unitId, returnedAt])
+  @@index([sourceBranch])
 }
