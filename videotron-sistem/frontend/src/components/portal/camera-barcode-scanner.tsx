@@ -44,6 +44,7 @@ export function CameraBarcodeScanner({
             Html5QrcodeSupportedFormats.EAN_13,
             Html5QrcodeSupportedFormats.QR_CODE,
           ],
+          useBarCodeDetectorIfSupported: true,
           verbose: false,
         });
         scannerInstance = scanner;
@@ -51,8 +52,17 @@ export function CameraBarcodeScanner({
         await scanner.start(
           { facingMode: "environment" },
           {
-            fps: 12,
-            qrbox: { width: 280, height: 110 },
+            fps: 15,
+            qrbox: (viewfinderWidth, viewfinderHeight) => ({
+              width: Math.min(
+                Math.max(120, viewfinderWidth - 16),
+                Math.max(200, Math.floor(viewfinderWidth * 0.88)),
+              ),
+              height: Math.min(
+                Math.max(80, viewfinderHeight - 16),
+                Math.max(96, Math.floor(viewfinderHeight * 0.45)),
+              ),
+            }),
           },
           (decodedText) => {
             const clean = decodedText.trim().toUpperCase();

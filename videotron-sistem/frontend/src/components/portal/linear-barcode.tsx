@@ -19,8 +19,8 @@ export function LinearBarcode({
   height = 42,
   displayValue = true,
   fontSize = 11,
-  margin = 6,
-  className = "",
+  margin = 10,
+  className = "max-w-full",
 }: LinearBarcodeProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -32,7 +32,7 @@ export function LinearBarcode({
     try {
       JsBarcode(svg, cleanValue, {
         format: "CODE128",
-        lineColor: "#141c27",
+        lineColor: "#000000",
         background: "#ffffff",
         width: barWidth,
         height,
@@ -52,7 +52,7 @@ export function LinearBarcode({
     <svg
       ref={svgRef}
       aria-label={`Barcode garis ${value}`}
-      className={`block h-auto max-w-full bg-white ${className}`}
+      className={`block h-auto bg-white ${className}`}
     />
   );
 }

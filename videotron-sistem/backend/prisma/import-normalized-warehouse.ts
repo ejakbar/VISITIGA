@@ -5,6 +5,7 @@ import {
   UnitHardwareType,
   UnitStatus,
 } from '@prisma/client';
+import { buildSerializedBarcodeUid } from '../src/warehouse/warehouse-units.service';
 
 const prisma = new PrismaClient();
 
@@ -1233,13 +1234,36 @@ async function ensureHardcasesRegistered(params: {
   capacity: 6 | 12;
   serialPrefix: string;
   barcodePrefix: string;
+  legacyBarcodePrefix?: string;
   notes: string;
 }) {
   let created = 0;
   for (let i = 1; i <= params.count; i += 1) {
-    const seq = String(i).padStart(3, '0');
-    const serialNumber = `${params.serialPrefix}-${seq}`;
-    const barcodeUid = `${params.barcodePrefix}-${seq}`;
+    const seq3 = String(i).padStart(3, '0');
+    const seq6 = String(i).padStart(6, '0');
+    const serialNumber = `${params.serialPrefix}-${seq3}`;
+    const barcodeUid = `${params.barcodePrefix}-${seq6}`;
+    const legacyBarcode = params.legacyBarcodePrefix
+      ? `${params.legacyBarcodePrefix}-${seq3}`
+      : null;
+
+    if (legacyBarcode) {
+      const legacyUnit = await prisma.inventoryUnit.findUnique({
+        where: { barcodeUid: legacyBarcode },
+      });
+      if (legacyUnit) {
+        const collision = await prisma.inventoryUnit.findUnique({
+          where: { barcodeUid },
+        });
+        if (!collision) {
+          await prisma.inventoryUnit.update({
+            where: { id: legacyUnit.id },
+            data: { barcodeUid },
+          });
+        }
+        continue;
+      }
+    }
 
     const existing = await prisma.inventoryUnit.findFirst({
       where: {
@@ -1264,6 +1288,42 @@ async function ensureHardcasesRegistered(params: {
     created += 1;
   }
   return created;
+}
+
+/**
+ * Migrasikan sisa unit barcode format lama (V3G-...) ke format pendek 12 karakter
+ * agar Code 128 tetap ringkas dan terbaca oleh pemindai kamera.
+ */
+async function migrateLegacyUnitsToCompactBarcode(): Promise<number> {
+  const legacyUnits = await prisma.inventoryUnit.findMany({
+    where: { barcodeUid: { startsWith: 'V3G-' } },
+    select: { id: true, branch: true, unitType: true },
+    orderBy: { barcodeUid: 'asc' },
+  });
+  if (legacyUnits.length === 0) return 0;
+
+  const existingCodes = new Set(
+    (
+      await prisma.inventoryUnit.findMany({
+        select: { barcodeUid: true },
+      })
+    ).map((u) => u.barcodeUid),
+  );
+
+  let migrated = 0;
+  for (const unit of legacyUnits) {
+    let candidate = buildSerializedBarcodeUid(unit.branch, unit.unitType);
+    while (existingCodes.has(candidate)) {
+      candidate = buildSerializedBarcodeUid(unit.branch, unit.unitType);
+    }
+    existingCodes.add(candidate);
+    await prisma.inventoryUnit.update({
+      where: { id: unit.id },
+      data: { barcodeUid: candidate },
+    });
+    migrated += 1;
+  }
+  return migrated;
 }
 
 async function main() {
@@ -1353,7 +1413,8 @@ async function main() {
         count: 7,
         capacity: 6,
         serialPrefix: 'HC-SBY',
-        barcodePrefix: 'V3G-SUR-HC-261211',
+        barcodePrefix: 'SB-HC',
+        legacyBarcodePrefix: 'V3G-SUR-HC-261211',
         notes: 'Auto-registrasi 7 Hardcase Kosong Surabaya (6 Slot)',
       })
     : 0;
@@ -1366,10 +1427,13 @@ async function main() {
         count: 9,
         capacity: 6,
         serialPrefix: 'HC-RNT-P39',
-        barcodePrefix: 'V3G-YOG-HC-261211',
+        barcodePrefix: 'YG-HC',
+        legacyBarcodePrefix: 'V3G-YOG-HC-261211',
         notes: 'Auto-registrasi 9 Hardcase 6-Slot Rental P3.9 (posisi Jogja)',
       })
     : 0;
+
+  const migratedLegacyUnits = await migrateLegacyUnitsToCompactBarcode();
 
   const countsByBranch = await prisma.inventoryItem.groupBy({
     by: ['branch'],
@@ -1388,6 +1452,7 @@ async function main() {
         createdMovementCount,
         createdSbyHcUnits,
         createdJgjHcUnits,
+        migratedLegacyUnits,
         hardcaseCount,
         countsByBranch,
       },

@@ -156,7 +156,9 @@ export function WarehouseScannerView() {
         if (mode === "pack") {
           if (packTarget === "hardcase" || unit.unitType === "HARDCASE") {
             if (unit.unitType !== "HARDCASE") {
-              setError(`Unit "${unit.barcodeUid}" bukan bertipe HARDCASE.`);
+              setError(
+                `Unit "${unit.barcodeUid}" bertipe ${unit.unitType} (bukan HARDCASE). Mode "1. Packing Hardcase" membutuhkan barcode HARDCASE dahulu — untuk memindai unit ini langsung ke project, pilih tab "2. Scan Keluar Project" atau "3. Scan Kembali Project".`,
+              );
               return;
             }
             if (unit.status !== "AVAILABLE") {
@@ -179,7 +181,7 @@ export function WarehouseScannerView() {
           }
           if (unit.unitType !== "CABINET") {
             setError(
-              `Unit "${unit.barcodeUid}" bertipe ${unit.unitType}; hanya CABINET yang dapat dimasukkan ke Hardcase.`,
+              `Unit "${unit.barcodeUid}" bertipe ${unit.unitType}; hanya CABINET yang dapat dimasukkan ke Hardcase. Untuk memindai ${unit.unitType}, gunakan tab "2. Scan Keluar Project" atau "3. Scan Kembali Project".`,
             );
             return;
           }
@@ -504,7 +506,7 @@ export function WarehouseScannerView() {
                     type="text"
                     value={manualCode}
                     onChange={(e) => setManualCode(e.target.value)}
-                    placeholder="Contoh: V3G-BDG-HC-261211-A1B2C3"
+                    placeholder="Contoh: YG-HC-000001"
                     className={`${inputClass} pl-8 font-mono uppercase`}
                   />
                 </div>

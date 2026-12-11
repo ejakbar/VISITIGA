@@ -593,14 +593,14 @@ export function WarehouseUnitsView() {
                       <tr key={u.id} className="hover:bg-[#fafbfd]">
                         <td className="px-4 py-3">
                           <div className="flex flex-col items-start gap-1">
-                            <div className="rounded-lg border border-slate-200 bg-white px-1.5 py-1">
+                            <div className="max-w-[230px] overflow-x-auto rounded-lg border border-slate-200 bg-white p-1">
                               <LinearBarcode
                                 value={u.barcodeUid}
-                                barWidth={1.05}
-                                height={24}
+                                barWidth={1.15}
+                                height={36}
                                 displayValue={false}
-                                margin={2}
-                                className="max-w-[190px]"
+                                margin={10}
+                                className="max-w-none"
                               />
                             </div>
                             <p className="font-mono text-[11px] font-bold text-[#141c27]">
@@ -1142,11 +1142,11 @@ export function WarehouseUnitsView() {
                   <div className="flex justify-center border-t border-slate-100 pt-2">
                     <LinearBarcode
                       value={u.barcodeUid}
-                      barWidth={1.45}
-                      height={46}
+                      barWidth={1.25}
+                      height={48}
                       displayValue
                       fontSize={11}
-                      margin={4}
+                      margin={8}
                     />
                   </div>
                 </div>

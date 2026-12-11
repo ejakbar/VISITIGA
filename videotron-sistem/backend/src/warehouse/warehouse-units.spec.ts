@@ -100,7 +100,9 @@ describe('WarehouseUnitsService (Barcode, Hardcase Packing, Cross-Branch RBAC)',
       availableStock: 5,
     });
     prismaMock.inventoryUnit.createMany.mockResolvedValue({ count: 3 });
-    prismaMock.inventoryUnit.findMany.mockImplementation(
+    prismaMock.inventoryUnit.findMany
+      .mockResolvedValueOnce([])
+      .mockImplementation(
       ({ where }: { where: { barcodeUid: { in: string[] } } }) =>
         where.barcodeUid.in.map((code) => ({
           id: `u-${code}`,

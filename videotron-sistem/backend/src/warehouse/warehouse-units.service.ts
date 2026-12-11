@@ -28,7 +28,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { randomBytes } from 'crypto';
+import { randomInt } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.module';
 import {
@@ -53,22 +53,31 @@ export function computeHardcaseFillStatus(
 
 const UNIT_TYPE_CODE: Record<UnitHardwareType, string> = {
   HARDCASE: 'HC',
-  CABINET: 'CAB',
-  MODULE: 'MOD',
-  PROCESSOR: 'PRC',
-  CABLE: 'CBL',
-  OTHER: 'OTH',
+  CABINET: 'CB',
+  MODULE: 'MD',
+  PROCESSOR: 'PR',
+  CABLE: 'KL',
+  OTHER: 'OT',
+};
+
+const BRANCH_SHORT_CODE: Record<string, string> = {
+  BANDUNG: 'BD',
+  JAKARTA: 'JK',
+  YOGYAKARTA: 'YG',
+  SURABAYA: 'SB',
 };
 
 export function buildSerializedBarcodeUid(
   branch: string,
   unitType: UnitHardwareType,
 ): string {
-  const branchTag = normalizeBranchCode(branch).slice(0, 3) || 'BDG';
-  const typeTag = UNIT_TYPE_CODE[unitType] ?? 'UNT';
-  const dateTag = new Date().toISOString().slice(2, 10).replace(/-/g, '');
-  const rand = randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
-  return `V3G-${branchTag}-${typeTag}-${dateTag}-${rand}`;
+  const normalizedBranch = normalizeBranchCode(branch);
+  const branchTag =
+    BRANCH_SHORT_CODE[normalizedBranch] ??
+    (normalizedBranch.slice(0, 2) || 'VG');
+  const typeTag = UNIT_TYPE_CODE[unitType] ?? 'UN';
+  const rand = randomInt(0, 1_000_000).toString().padStart(6, '0');
+  return `${branchTag}-${typeTag}-${rand}`;
 }
 
 export class CreateUnitsBatchDto {
@@ -410,13 +419,32 @@ export class WarehouseUnitsService {
           code = buildSerializedBarcodeUid(targetBranch, dto.unitType);
         }
         seenCodes.add(code);
+      }
 
+      const existingRows = await tx.inventoryUnit.findMany({
+        where: { barcodeUid: { in: Array.from(seenCodes) } },
+        select: { barcodeUid: true },
+      });
+      if (existingRows.length > 0) {
+        const taken = new Set(existingRows.map((r) => r.barcodeUid));
+        for (const oldCode of taken) {
+          seenCodes.delete(oldCode);
+          let nextCode = buildSerializedBarcodeUid(targetBranch, dto.unitType);
+          while (seenCodes.has(nextCode) || taken.has(nextCode)) {
+            nextCode = buildSerializedBarcodeUid(targetBranch, dto.unitType);
+          }
+          seenCodes.add(nextCode);
+        }
+      }
+
+      const finalCodes = Array.from(seenCodes);
+      for (let i = 0; i < dto.quantity; i += 1) {
         const serialNumber = trimmedPrefix
           ? `${trimmedPrefix}-${String(i + 1).padStart(3, '0')}`
           : null;
 
         unitsToCreate.push({
-          barcodeUid: code,
+          barcodeUid: finalCodes[i],
           serialNumber,
           name: resolvedName,
           unitType: dto.unitType,
