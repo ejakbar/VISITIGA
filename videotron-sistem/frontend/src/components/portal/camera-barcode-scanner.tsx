@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Camera, CameraOff, AlertTriangle } from "lucide-react";
+import { Camera, CameraOff, AlertTriangle, CheckCircle2 } from "lucide-react";
+
+const OUT_OF_FRAME_RESET_MS = 3000;
+const MIN_ANY_SCAN_GAP_MS = 700;
 
 export function CameraBarcodeScanner({
   onScan,
@@ -14,15 +17,21 @@ export function CameraBarcodeScanner({
   const containerId = `qr-reader-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [lastCapturedCode, setLastCapturedCode] = useState<string | null>(null);
   const onScanRef = useRef(onScan);
-  const lastScannedRef = useRef<{ code: string; at: number } | null>(null);
+  const lastSeenRef = useRef<{ code: string; lastSeenAt: number } | null>(null);
+  const lastTriggerAtRef = useRef(0);
 
   useEffect(() => {
     onScanRef.current = onScan;
   }, [onScan]);
 
   useEffect(() => {
-    if (!cameraActive) return;
+    if (!cameraActive) {
+      lastSeenRef.current = null;
+      lastTriggerAtRef.current = 0;
+      return;
+    }
 
     let cancelled = false;
     let scannerInstance: {
@@ -68,14 +77,25 @@ export function CameraBarcodeScanner({
             const clean = decodedText.trim().toUpperCase();
             if (!clean) return;
             const now = Date.now();
+
+            // Jika barcode yang sama masih terus terlihat di depan kamera, jangan scan ulang.
             if (
-              lastScannedRef.current &&
-              lastScannedRef.current.code === clean &&
-              now - lastScannedRef.current.at < 1800
+              lastSeenRef.current &&
+              lastSeenRef.current.code === clean &&
+              now - lastSeenRef.current.lastSeenAt < OUT_OF_FRAME_RESET_MS
             ) {
+              lastSeenRef.current.lastSeenAt = now;
               return;
             }
-            lastScannedRef.current = { code: clean, at: now };
+
+            // Cegah dua bacaan beruntun dalam jarak < 700ms (debounce antar frame).
+            if (now - lastTriggerAtRef.current < MIN_ANY_SCAN_GAP_MS) {
+              return;
+            }
+
+            lastSeenRef.current = { code: clean, lastSeenAt: now };
+            lastTriggerAtRef.current = now;
+            setLastCapturedCode(clean);
             onScanRef.current(clean);
           },
           () => {
@@ -124,6 +144,7 @@ export function CameraBarcodeScanner({
           type="button"
           onClick={() => {
             setCameraError(null);
+            setLastCapturedCode(null);
             setCameraActive((prev) => !prev);
           }}
           className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors ${
@@ -154,8 +175,21 @@ export function CameraBarcodeScanner({
       )}
 
       {cameraActive ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-black">
-          <div id={containerId} className="mx-auto w-full max-w-sm" />
+        <div className="space-y-2">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-black">
+            <div id={containerId} className="mx-auto w-full max-w-sm" />
+          </div>
+          {lastCapturedCode && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span>
+                  Terpindai 1x: <strong className="font-mono">{lastCapturedCode}</strong>
+                </span>
+              </span>
+              <span className="text-[10px] text-emerald-700">Terkunci agar tidak double scan</span>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white py-6 text-center text-[11px] text-slate-500">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -69,6 +69,8 @@ export function WarehouseScannerView() {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scanInFlightRef = useRef<Set<string>>(new Set());
+  const lastManualScanRef = useRef<{ code: string; at: number } | null>(null);
 
   const fetchContextData = useCallback(async () => {
     const [unitList, siteList] = await Promise.all([
@@ -140,6 +142,71 @@ export function WarehouseScannerView() {
     async (rawCode: string) => {
       const code = rawCode.trim().toUpperCase();
       if (!code) return;
+
+      // Cegah double scan asinkron & ketukan ganda beruntun pada barcode yang sama
+      if (scanInFlightRef.current.has(code)) {
+        return;
+      }
+      const now = Date.now();
+      if (
+        lastManualScanRef.current &&
+        lastManualScanRef.current.code === code &&
+        now - lastManualScanRef.current.at < 1500
+      ) {
+        return;
+      }
+      lastManualScanRef.current = { code, at: now };
+
+      // Validasi lokal sebelum hit API agar barcode yang sudah discan hanya masuk 1x
+      if (mode === "pack") {
+        if (selectedHardcase?.barcodeUid === code) {
+          setError(null);
+          setFeedback(`Hardcase "${code}" sudah terpilih (hanya perlu 1x scan).`);
+          return;
+        }
+        if (selectedHardcase?.childCabinets?.some((c) => c.barcodeUid === code)) {
+          setFeedback(null);
+          setError(`Kabinet "${code}" sudah terpacking di Hardcase ${selectedHardcase.barcodeUid}.`);
+          return;
+        }
+        if (cabinetQueue.some((c) => c.barcodeUid === code)) {
+          setError(null);
+          setFeedback(`Kabinet "${code}" sudah ada di antrean (hanya 1x scan).`);
+          return;
+        }
+      } else if (mode === "outbound") {
+        if (outboundQueue.some((u) => u.barcodeUid === code)) {
+          setError(null);
+          setFeedback(`Unit "${code}" sudah ada di daftar outbound (hanya 1x scan).`);
+          return;
+        }
+        if (
+          outboundQueue.some((u) =>
+            u.childCabinets?.some((cab) => cab.barcodeUid === code),
+          )
+        ) {
+          setFeedback(null);
+          setError(`Kabinet "${code}" sudah otomatis terangkut di dalam Hardcase pada daftar outbound.`);
+          return;
+        }
+      } else if (mode === "return") {
+        if (returnQueue.some((u) => u.barcodeUid === code)) {
+          setError(null);
+          setFeedback(`Unit "${code}" sudah ada di daftar kembali (hanya 1x scan).`);
+          return;
+        }
+        if (
+          returnQueue.some((u) =>
+            u.childCabinets?.some((cab) => cab.barcodeUid === code),
+          )
+        ) {
+          setFeedback(null);
+          setError(`Kabinet "${code}" sudah otomatis ikut di dalam Hardcase pada daftar kembali.`);
+          return;
+        }
+      }
+
+      scanInFlightRef.current.add(code);
       setError(null);
       setFeedback(null);
 
@@ -251,6 +318,8 @@ export function WarehouseScannerView() {
             ? err.message
             : `Gagal mengenali barcode "${code}".`,
         );
+      } finally {
+        scanInFlightRef.current.delete(code);
       }
     },
     [
