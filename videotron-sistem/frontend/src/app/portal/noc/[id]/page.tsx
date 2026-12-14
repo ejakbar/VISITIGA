@@ -91,6 +91,10 @@ function NocSiteDetailContent() {
 
   useEffect(() => {
     void loadSite();
+    const poll = window.setInterval(() => {
+      void loadSite();
+    }, 30_000);
+    return () => window.clearInterval(poll);
   }, [loadSite]);
 
   useEffect(() => {

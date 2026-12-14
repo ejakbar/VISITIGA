@@ -106,6 +106,10 @@ export function PicCommandDashboard() {
 
   useEffect(() => {
     void loadData();
+    const poll = window.setInterval(() => {
+      void loadData();
+    }, 30_000);
+    return () => window.clearInterval(poll);
   }, [loadData]);
 
   useEffect(() => {

@@ -114,6 +114,10 @@ function NocMonitoringContent() {
 
   useEffect(() => {
     void loadSites();
+    const poll = window.setInterval(() => {
+      void loadSites();
+    }, 30_000);
+    return () => window.clearInterval(poll);
   }, [loadSites]);
 
   useEffect(() => {

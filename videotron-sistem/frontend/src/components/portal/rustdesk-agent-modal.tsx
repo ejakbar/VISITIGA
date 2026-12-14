@@ -36,6 +36,21 @@ function escapePsSingleQuotes(val: string): string {
   return val.replace(/'/g, "''");
 }
 
+function encodePowerShellCommand(script: string): string {
+  if (typeof window === "undefined") return "";
+  const bytes = new Uint8Array(script.length * 2);
+  for (let i = 0; i < script.length; i += 1) {
+    const code = script.charCodeAt(i);
+    bytes[i * 2] = code & 0xff;
+    bytes[i * 2 + 1] = (code >> 8) & 0xff;
+  }
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return window.btoa(binary);
+}
+
 function buildAgentPs1Content(
   heartbeatUrl: string,
   agentToken: string,
@@ -175,7 +190,11 @@ export function RustdeskAgentModal({
 
   const oneLineCommand = useMemo(() => {
     if (!agentConfig?.agentToken) return "";
-    return `powershell -NoProfile -ExecutionPolicy Bypass -Command "while($true){try{$p=Get-Process rustdesk -EA 0;$b=@{rustdeskRunning=[bool]$p;agentNotes='PC='+$env:COMPUTERNAME}|ConvertTo-Json -Compress;Invoke-RestMethod -Method Post -Uri '${heartbeatUrl}' -Headers @{Authorization='Bearer ${agentConfig.agentToken}';'Content-Type'='application/json'} -Body $b -TimeoutSec 10|Out-Null;Write-Host 'PING OK' (Get-Date -Format HH:mm:ss)}catch{Write-Warning $_};Start-Sleep 30}"`;
+    const psBody = `$ProgressPreference='SilentlyContinue';while($true){try{$p=Get-Process rustdesk -EA 0;$b=@{rustdeskRunning=[bool]$p;agentNotes=('PC='+$env:COMPUTERNAME)}|ConvertTo-Json -Compress;Invoke-RestMethod -Method Post -Uri '${heartbeatUrl}' -Headers @{Authorization='Bearer ${agentConfig.agentToken}';'Content-Type'='application/json'} -Body $b -TimeoutSec 10|Out-Null;Write-Host ('['+(Get-Date -Format 'HH:mm:ss')+'] Heartbeat ONLINE terkirim')}catch{Write-Warning $_};Start-Sleep 30}`;
+    const encoded = encodePowerShellCommand(psBody);
+    return encoded
+      ? `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`
+      : "";
   }, [agentConfig, heartbeatUrl]);
 
   const handleSaveRustdesk = async (e: React.FormEvent) => {
@@ -434,9 +453,13 @@ export function RustdeskAgentModal({
             </p>
           </div>
           <p className="text-[11px] leading-relaxed text-[#555d68]">
-            Jalankan perintah/script berikut di PC tujuan. Selama PC menyala, agent mengirim sinyal tiap{" "}
-            <strong>30 detik</strong>; jika mati &gt; <strong>90 detik</strong>, status portal otomatis{" "}
-            <strong className="text-red-600">PC OFFLINE</strong>. File <code>.ps1</code> yang diunduh sudah otomatis menyertakan password permanen di atas jika diisi.
+            Tombol <strong>Test Ping Online</strong> di atas hanya mengirim 1×
+            ping (tahan 90 detik). Agar status tetap{" "}
+            <strong className="text-emerald-700">PC ONLINE</strong> secara
+            otomatis tiap 30 detik, perintah PowerShell atau file{" "}
+            <code>.ps1</code> di bawah harus dibiarkan berjalan di PC tujuan
+            (bisa lewat PowerShell, CMD, atau Task Scheduler saat Windows
+            menyala).
           </p>
 
           {loadingConfig ? (
