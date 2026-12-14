@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -15,9 +15,11 @@ import {
   Save,
   ShieldCheck,
   Ticket,
+  Trash2,
   X,
 } from "lucide-react";
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
+import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { SiteManifestPanel } from "@/components/portal/site-manifest-panel";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
@@ -41,6 +43,7 @@ const cardClass =
 
 function NocSiteDetailContent() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const siteId = params.id;
   const { user, lastEvent } = usePortalContext();
   const isPic = user.role === "PIC";
@@ -61,6 +64,7 @@ function NocSiteDetailContent() {
   );
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const loadSite = useCallback(async () => {
     setLoading(true);
@@ -261,6 +265,16 @@ function NocSiteDetailContent() {
                 <span>One-Click RustDesk</span>
               </a>
             </VisitigaButton>
+          )}
+          {canManageCctv && (
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Hapus Titik</span>
+            </button>
           )}
         </div>
       </div>
@@ -697,6 +711,16 @@ function NocSiteDetailContent() {
           </table>
         </div>
       </div>
+
+      {deleteModalOpen && canManageCctv && (
+        <DeleteSiteModal
+          site={site}
+          onClose={() => setDeleteModalOpen(false)}
+          onDeleted={() => {
+            router.push("/portal/noc");
+          }}
+        />
+      )}
     </div>
   );
 }

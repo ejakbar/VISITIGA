@@ -15,11 +15,13 @@ import {
   Search,
   Settings2,
   Ticket,
+  Trash2,
   Video,
   Wrench,
 } from "lucide-react";
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
+import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
 import {
   DonutChartCard,
   HorizontalBarChartCard,
@@ -62,6 +64,7 @@ export function PicCommandDashboard() {
   const [tickets, setTickets] = useState<TicketDto[]>([]);
   const [selectedSite, setSelectedSite] = useState<VideotronSiteDto | null>(null);
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
+  const [deleteModalSite, setDeleteModalSite] = useState<VideotronSiteDto | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -426,6 +429,14 @@ export function PicCommandDashboard() {
                   <span>Detail Site</span>
                   <ArrowRight className="h-3 w-3" />
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setDeleteModalSite(selectedSite)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>Hapus Titik</span>
+                </button>
               </div>
             </div>
           )}
@@ -634,6 +645,18 @@ export function PicCommandDashboard() {
           onClose={() => setCctvModalSite(null)}
           onSaved={async (updated) => {
             setFeedback(`Path CCTV untuk "${updated.name}" berhasil disimpan.`);
+            await loadData();
+          }}
+        />
+      )}
+
+      {deleteModalSite && (
+        <DeleteSiteModal
+          site={deleteModalSite}
+          onClose={() => setDeleteModalSite(null)}
+          onDeleted={async (deleted) => {
+            setFeedback(`Titik "${deleted.name}" berhasil dihapus.`);
+            setSelectedSite((prev) => (prev?.id === deleted.id ? null : prev));
             await loadData();
           }}
         />

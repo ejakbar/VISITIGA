@@ -783,7 +783,8 @@ export class NocService {
     return refreshed;
   }
 
-  async removeSite(id: string) {
+  async removeSite(id: string, currentUser?: AuthenticatedUser) {
+    this.assertPicFieldOnly(currentUser);
     const existing = await this.prisma.videotronSite.findUnique({
       where: { id },
     });
@@ -792,6 +793,16 @@ export class NocService {
         `Titik videotron dengan ID "${id}" tidak ditemukan.`,
       );
     }
+
+    const activeManifestCount = await this.prisma.projectManifest.count({
+      where: { siteId: id, returnedAt: null },
+    });
+    if (activeManifestCount > 0) {
+      throw new BadRequestException(
+        `Titik "${existing.name}" masih memiliki ${activeManifestCount} perangkat aktif terpasang (DEPLOYED). Proses Scan Kembali perangkat di gudang terlebih dahulu sebelum menghapus titik.`,
+      );
+    }
+
     const deleted = await this.prisma.videotronSite.delete({ where: { id } });
     this.eventsGateway.emitDataChanged({
       entity: 'noc',
@@ -986,9 +997,9 @@ export class NocController {
   }
 
   @Delete(':id')
-  @Roles(Role.SUPER_ADMIN)
-  remove(@Param('id') id: string) {
-    return this.nocService.removeSite(id);
+  @Roles(Role.PIC, Role.SUPER_ADMIN)
+  remove(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.nocService.removeSite(id, user);
   }
 
   @Public()

@@ -11,9 +11,11 @@ import {
   Monitor,
   Plus,
   Search,
+  Trash2,
   Video,
 } from "lucide-react";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
+import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { KebabMenu } from "@/components/ui/kebab-menu";
@@ -32,10 +34,12 @@ function SiteRowKebab({
   site,
   onConfigureCctv,
   onToggleStatus,
+  onDeleteSite,
 }: {
   site: VideotronSiteDto;
   onConfigureCctv: (s: VideotronSiteDto) => void;
   onToggleStatus: (s: VideotronSiteDto) => void;
+  onDeleteSite: (s: VideotronSiteDto) => void;
 }) {
   return (
     <KebabMenu
@@ -66,6 +70,12 @@ function SiteRowKebab({
           icon: Activity,
           onClick: () => onToggleStatus(site),
         },
+        {
+          label: "Hapus Titik",
+          icon: Trash2,
+          danger: true,
+          onClick: () => onDeleteSite(site),
+        },
       ]}
     />
   );
@@ -73,9 +83,8 @@ function SiteRowKebab({
 
 function NocSitesDirectoryContent() {
   const { user, lastEvent } = usePortalContext();
-  const isPic = user.role === "PIC";
-  const isAdminReviewer =
-    user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  const canManageSite = user.role === "PIC" || user.role === "SUPER_ADMIN";
+  const isAdminReviewer = user.role === "ADMIN";
 
   const [sites, setSites] = useState<VideotronSiteDto[]>([]);
   const [search, setSearch] = useState("");
@@ -84,6 +93,7 @@ function NocSitesDirectoryContent() {
   const pageSize = 10;
 
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
+  const [deleteModalSite, setDeleteModalSite] = useState<VideotronSiteDto | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -151,7 +161,7 @@ function NocSitesDirectoryContent() {
         </div>
 
         <div className="flex items-center gap-2">
-          {isPic && (
+          {canManageSite && (
             <VisitigaButton asChild size="sm">
               <Link href="/portal/noc/sites/new">
                 <Plus className="h-3.5 w-3.5" />
@@ -285,11 +295,12 @@ function NocSitesDirectoryContent() {
                       </div>
                     </td>
                     <td className="px-5 py-3 text-right">
-                      {isPic ? (
+                      {canManageSite ? (
                         <SiteRowKebab
                           site={s}
                           onConfigureCctv={(site) => setCctvModalSite(site)}
                           onToggleStatus={(site) => void handleToggleStatus(site)}
+                          onDeleteSite={(site) => setDeleteModalSite(site)}
                         />
                       ) : (
                         <Link
@@ -336,12 +347,24 @@ function NocSitesDirectoryContent() {
         </div>
       </div>
 
-      {cctvModalSite && isPic && (
+      {cctvModalSite && canManageSite && (
         <CctvPathModal
           site={cctvModalSite}
           onClose={() => setCctvModalSite(null)}
           onSaved={async (updated) => {
             setFeedback(`Path CCTV untuk "${updated.name}" berhasil disimpan.`);
+            await loadSites();
+          }}
+        />
+      )}
+
+      {deleteModalSite && canManageSite && (
+        <DeleteSiteModal
+          site={deleteModalSite}
+          onClose={() => setDeleteModalSite(null)}
+          onDeleted={async (deleted) => {
+            setError(null);
+            setFeedback(`Titik "${deleted.name}" berhasil dihapus.`);
             await loadSites();
           }}
         />

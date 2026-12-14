@@ -18,10 +18,12 @@ import {
   Settings2,
   ShieldCheck,
   Ticket,
+  Trash2,
   X,
 } from "lucide-react";
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
+import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { SiteManifestPanel } from "@/components/portal/site-manifest-panel";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
@@ -65,6 +67,7 @@ function NocMonitoringContent() {
   const [error, setError] = useState<string | null>(null);
 
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
+  const [deleteModalSite, setDeleteModalSite] = useState<VideotronSiteDto | null>(null);
   const [selectedManifest, setSelectedManifest] =
     useState<SiteProjectManifestDto | null>(null);
   const [verifyNotesInput, setVerifyNotesInput] = useState("");
@@ -634,6 +637,17 @@ function NocMonitoringContent() {
                       : "Buka Detail Site & Path CCTV"}
                   </span>
                 </Link>
+
+                {canManageCctv && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteModalSite(selectedSite)}
+                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Hapus Titik NOC</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -646,6 +660,19 @@ function NocMonitoringContent() {
           onClose={() => setCctvModalSite(null)}
           onSaved={async (updated) => {
             setFeedback(`Path CCTV untuk "${updated.name}" berhasil diperbarui.`);
+            await loadSites();
+          }}
+        />
+      )}
+
+      {deleteModalSite && canManageCctv && (
+        <DeleteSiteModal
+          site={deleteModalSite}
+          onClose={() => setDeleteModalSite(null)}
+          onDeleted={async (deleted) => {
+            setError(null);
+            setFeedback(`Titik "${deleted.name}" berhasil dihapus.`);
+            setSelectedSite((prev) => (prev?.id === deleted.id ? null : prev));
             await loadSites();
           }}
         />
