@@ -394,13 +394,13 @@ function NewNocSiteContent() {
               </div>
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#141c27]">
-                  <span>Password Permanen (Tanpa ACC)</span>
+                  <span>Password Aplikasi RustDesk (Tanpa ACC)</span>
                 </label>
                 <input
                   type="password"
                   value={rustdeskPassword}
                   onChange={(e) => setRustdeskPassword(e.target.value)}
-                  placeholder="Password unattended access"
+                  placeholder="Password permanen aplikasi RustDesk"
                   className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
                 />
               </div>

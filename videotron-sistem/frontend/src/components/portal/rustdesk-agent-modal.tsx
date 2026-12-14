@@ -345,14 +345,14 @@ export function RustdeskAgentModal({
           <div>
             <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#141c27]">
               <KeyRound className="h-3.5 w-3.5 text-[#f25f22]" />
-              <span>Password Permanen RustDesk (Tanpa ACC di PC Tujuan)</span>
+              <span>Password Aplikasi RustDesk (Tanpa ACC · Bukan Password Windows/OS)</span>
             </label>
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
                 value={rustdeskPassword}
                 onChange={(e) => setRustdeskPassword(e.target.value)}
-                placeholder="Masukkan password permanen untuk unattended access..."
+                placeholder="Password permanen aplikasi RustDesk..."
                 className="h-10 w-full rounded-xl bg-[#eff4ff] pr-10 pl-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
               />
               <button
@@ -369,7 +369,7 @@ export function RustdeskAgentModal({
               </button>
             </div>
             <p className="mt-1 text-[11px] text-[#555d68]">
-              Disimpan terenkripsi. Saat remote jarak jauh tanpa teknisi di lokasi, masukkan password ini agar langsung masuk tanpa klik Accept.
+              Ini adalah <strong>Permanent Password aplikasi RustDesk</strong> (bukan password login Windows/OS). Disimpan terenkripsi untuk disalin teknisi saat remote tanpa ACC.
             </p>
           </div>
 
@@ -400,12 +400,11 @@ export function RustdeskAgentModal({
           <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
             <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              <span>Terapkan Password Permanen di PC Tujuan (Sekali Saja)</span>
+              <span>Opsional: Set Password Aplikasi RustDesk via CLI</span>
             </div>
             <p className="text-[11px] text-emerald-900">
-              Di PC videotron (buka PowerShell <strong>Run as Administrator</strong>),
-              jalankan perintah ini atau aktifkan <em>Set permanent password</em>{" "}
-              di menu <strong>Security → Unlock</strong> RustDesk agar tidak meminta ACC lagi:
+              Jika belum mengatur <em>Set permanent password</em> langsung di menu{" "}
+              <strong>Settings → Security → Unlock</strong> aplikasi RustDesk PC tujuan, perintah ini menyetel <strong>password aplikasi RustDesk</strong> (bukan password OS) dari PowerShell (Run as Admin):
             </p>
             <button
               type="button"
