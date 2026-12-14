@@ -112,7 +112,7 @@ export function CctvHlsPlayer({
           <iframe
             src={webrtcUrl}
             title={`CCTV WebRTC ${siteName}`}
-            className="h-44 w-full border-0"
+            className="aspect-video w-full border-0"
             allow="autoplay; fullscreen"
           />
           <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1.5 rounded bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
@@ -121,7 +121,7 @@ export function CctvHlsPlayer({
           </span>
         </div>
       ) : !hlsUrl || streamError ? (
-        <div className="flex h-44 w-full flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#0d131f] px-4 text-center text-slate-300">
+        <div className="flex aspect-video w-full flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#0d131f] px-4 text-center text-slate-300">
           <VideoOff className="mb-2 h-6 w-6 text-slate-500" />
           <p className="text-xs font-semibold text-white">
             {hlsUrl ? "Menunggu Stream MediaMTX" : "URL CCTV Belum Dikonfigurasi"}
@@ -172,7 +172,7 @@ export function CctvHlsPlayer({
             muted
             playsInline
             controls
-            className="h-44 w-full object-cover"
+            className="aspect-video w-full bg-black object-contain"
           />
           <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1.5 rounded bg-black/70 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
