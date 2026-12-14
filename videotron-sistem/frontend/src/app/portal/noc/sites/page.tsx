@@ -16,6 +16,12 @@ import {
 } from "lucide-react";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
 import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
+import {
+  formatHeartbeatAge,
+  PcStatusBadge,
+  useNowTick,
+} from "@/components/portal/pc-status-badge";
+import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { KebabMenu } from "@/components/ui/kebab-menu";
@@ -33,11 +39,13 @@ const cardClass =
 function SiteRowKebab({
   site,
   onConfigureCctv,
+  onConfigureRustdesk,
   onToggleStatus,
   onDeleteSite,
 }: {
   site: VideotronSiteDto;
   onConfigureCctv: (s: VideotronSiteDto) => void;
+  onConfigureRustdesk: (s: VideotronSiteDto) => void;
   onToggleStatus: (s: VideotronSiteDto) => void;
   onDeleteSite: (s: VideotronSiteDto) => void;
 }) {
@@ -54,6 +62,11 @@ function SiteRowKebab({
           label: site.cctvUrl ? "Edit Path CCTV" : "Add Path CCTV",
           icon: Video,
           onClick: () => onConfigureCctv(site),
+        },
+        {
+          label: "Atur RustDesk & Agent",
+          icon: Monitor,
+          onClick: () => onConfigureRustdesk(site),
         },
         ...(site.rustdeskUri
           ? [
@@ -94,6 +107,8 @@ function NocSitesDirectoryContent() {
 
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
   const [deleteModalSite, setDeleteModalSite] = useState<VideotronSiteDto | null>(null);
+  const [rustdeskModalSite, setRustdeskModalSite] = useState<VideotronSiteDto | null>(null);
+  const nowMs = useNowTick(15_000);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -263,10 +278,13 @@ function NocSitesDirectoryContent() {
                     <td className="px-5 py-3 font-mono text-[11px] font-semibold">
                       {s.rustdeskId ?? "—"}
                     </td>
-                    <td className="px-5 py-3 font-mono text-[11px] text-[#555d68]">
-                      {s.lastHeartbeatAt
-                        ? new Date(s.lastHeartbeatAt).toLocaleString("id-ID")
-                        : "Belum ada"}
+                    <td className="px-5 py-3">
+                      <div className="flex flex-col items-start gap-1">
+                        <PcStatusBadge site={s} nowMs={nowMs} />
+                        <span className="font-mono text-[10.5px] text-[#555d68]">
+                          {formatHeartbeatAge(s, nowMs)}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-5 py-3">
                       <div className="flex flex-col items-start gap-1">
@@ -299,6 +317,7 @@ function NocSitesDirectoryContent() {
                         <SiteRowKebab
                           site={s}
                           onConfigureCctv={(site) => setCctvModalSite(site)}
+                          onConfigureRustdesk={(site) => setRustdeskModalSite(site)}
                           onToggleStatus={(site) => void handleToggleStatus(site)}
                           onDeleteSite={(site) => setDeleteModalSite(site)}
                         />
@@ -365,6 +384,18 @@ function NocSitesDirectoryContent() {
           onDeleted={async (deleted) => {
             setError(null);
             setFeedback(`Titik "${deleted.name}" berhasil dihapus.`);
+            await loadSites();
+          }}
+        />
+      )}
+
+      {rustdeskModalSite && canManageSite && (
+        <RustdeskAgentModal
+          site={rustdeskModalSite}
+          onClose={() => setRustdeskModalSite(null)}
+          onUpdated={async (_updated, msg) => {
+            setError(null);
+            if (msg) setFeedback(msg);
             await loadSites();
           }}
         />

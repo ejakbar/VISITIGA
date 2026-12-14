@@ -24,6 +24,12 @@ import {
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
 import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
+import {
+  formatHeartbeatAge,
+  PcStatusBadge,
+  useNowTick,
+} from "@/components/portal/pc-status-badge";
+import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { SiteManifestPanel } from "@/components/portal/site-manifest-panel";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
@@ -68,6 +74,8 @@ function NocMonitoringContent() {
 
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
   const [deleteModalSite, setDeleteModalSite] = useState<VideotronSiteDto | null>(null);
+  const [rustdeskModalSite, setRustdeskModalSite] = useState<VideotronSiteDto | null>(null);
+  const nowMs = useNowTick(15_000);
   const [selectedManifest, setSelectedManifest] =
     useState<SiteProjectManifestDto | null>(null);
   const [verifyNotesInput, setVerifyNotesInput] = useState("");
@@ -341,13 +349,16 @@ function NocMonitoringContent() {
                     }
                     configureLabel="Add Path CCTV"
                   />
-                  <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                    <span className="font-mono text-[#555d68]">
-                      RustDesk: {site.rustdeskId ?? "—"}
-                    </span>
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <PcStatusBadge site={site} nowMs={nowMs} compact />
+                      <span className="font-mono text-[#555d68]">
+                        RustDesk: {site.rustdeskId ?? "—"}
+                      </span>
+                    </div>
                     <Link
                       href={`/portal/noc/${site.id}`}
-                      className="font-semibold text-[#f25f22] hover:underline"
+                      className="shrink-0 font-semibold text-[#f25f22] hover:underline"
                     >
                       Detail Site →
                     </Link>
@@ -382,7 +393,10 @@ function NocMonitoringContent() {
                         {s.latitude.toFixed(4)}, {s.longitude.toFixed(4)}
                       </td>
                       <td className="px-4 py-3 font-mono text-[11px]">
-                        {s.rustdeskId ?? "—"}
+                        <p>{s.rustdeskId ?? "—"}</p>
+                        <div className="mt-1">
+                          <PcStatusBadge site={s} nowMs={nowMs} compact />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -453,17 +467,31 @@ function NocMonitoringContent() {
 
               {/* 1. PC Heartbeat */}
               <div className="rounded-xl border border-slate-200 p-3 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10.5px] font-bold text-slate-500">
                     1. PC HEARTBEAT STATUS
                   </span>
-                  <Activity className="h-3.5 w-3.5 text-emerald-600" />
+                  <PcStatusBadge site={selectedSite} nowMs={nowMs} />
                 </div>
-                <p className="mt-1 font-semibold text-[#141c27]">
+                <p className="mt-1.5 font-semibold text-[#141c27]">
                   {selectedSite.lastHeartbeatAt
-                    ? `Terakhir aktif: ${new Date(selectedSite.lastHeartbeatAt).toLocaleString("id-ID")}`
-                    : "Menunggu sinyal heartbeat agent"}
+                    ? `Aktif ${formatHeartbeatAge(selectedSite, nowMs)} (${new Date(selectedSite.lastHeartbeatAt).toLocaleString("id-ID")})`
+                    : "Menunggu sinyal heartbeat agent PC"}
                 </p>
+                {canManageCctv && (
+                  <button
+                    type="button"
+                    onClick={() => setRustdeskModalSite(selectedSite)}
+                    className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#f25f22] hover:underline"
+                  >
+                    <Settings2 className="h-3 w-3" />
+                    <span>
+                      {selectedSite.rustdeskId
+                        ? "Atur RustDesk & Agent Monitor"
+                        : "Setup RustDesk & Agent PC"}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Operational Doctrine Note */}
@@ -675,6 +703,18 @@ function NocMonitoringContent() {
             setError(null);
             setFeedback(`Titik "${deleted.name}" berhasil dihapus.`);
             setSelectedSite((prev) => (prev?.id === deleted.id ? null : prev));
+            await loadSites();
+          }}
+        />
+      )}
+
+      {rustdeskModalSite && canManageCctv && (
+        <RustdeskAgentModal
+          site={rustdeskModalSite}
+          onClose={() => setRustdeskModalSite(null)}
+          onUpdated={async (_updated, msg) => {
+            setError(null);
+            if (msg) setFeedback(msg);
             await loadSites();
           }}
         />

@@ -31,6 +31,7 @@ import {
 } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsIn,
   IsNotEmpty,
@@ -62,6 +63,7 @@ import {
 } from '../auth/strategies/jwt.strategy';
 
 const RUSTDESK_ENC_PREFIX = 'enc:v1:';
+const PC_ONLINE_THRESHOLD_MS = 90_000;
 
 function isBlockedInternalHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
@@ -200,6 +202,14 @@ export class SiteHeartbeatDto {
   @IsOptional()
   @IsString()
   agentNotes?: string;
+
+  @IsOptional()
+  @IsString()
+  rustdeskId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  rustdeskRunning?: boolean;
 }
 
 export class MediaMtxAuthDto {
@@ -300,14 +310,45 @@ export class NocService {
     return this.decryptRustdeskId(stored);
   }
 
+  private getAgentSecret(): string {
+    return (
+      this.configService.get<string>('NOC_AGENT_SECRET') ??
+      'visitiga-noc-agent-secret-2026'
+    );
+  }
+
+  async getSiteAgentConfig(siteId: string) {
+    const site = await this.prisma.videotronSite.findUnique({
+      where: { id: siteId },
+    });
+    if (!site) {
+      throw new NotFoundException(
+        `Titik videotron dengan ID "${siteId}" tidak ditemukan.`,
+      );
+    }
+
+    const agentToken = this.jwtService.sign(
+      { sub: site.id, siteId: site.id, type: 'noc-agent' },
+      { secret: this.getAgentSecret(), expiresIn: '365d' },
+    );
+
+    return {
+      siteId: site.id,
+      siteName: site.name,
+      agentToken,
+      intervalSeconds: 30,
+      onlineThresholdSeconds: Math.round(PC_ONLINE_THRESHOLD_MS / 1000),
+      rustdeskId: this.decryptRustdeskId(site.rustdeskId),
+    };
+  }
+
   assertHeartbeatAuthorized(
+    siteId: string,
     agentKey?: string,
     authHeader?: string,
     cookieToken?: string,
   ): void {
-    const expectedSecret =
-      this.configService.get<string>('NOC_AGENT_SECRET') ??
-      'visitiga-noc-agent-secret-2026';
+    const expectedSecret = this.getAgentSecret();
 
     if (agentKey && expectedSecret) {
       const a = Buffer.from(agentKey.trim(), 'utf8');
@@ -319,6 +360,25 @@ export class NocService {
 
     const bearer =
       authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    // Cek token scoped khusus site agent (ditandatangani oleh NOC_AGENT_SECRET)
+    if (bearer && expectedSecret) {
+      try {
+        const agentPayload = this.jwtService.verify<{
+          type?: string;
+          siteId?: string;
+        }>(bearer, { secret: expectedSecret });
+        if (
+          agentPayload?.type === 'noc-agent' &&
+          agentPayload?.siteId === siteId
+        ) {
+          return;
+        }
+      } catch {
+        // Lanjut periksa token sesi user internal
+      }
+    }
+
     const jwtToken = cookieToken || bearer;
     if (jwtToken) {
       try {
@@ -328,7 +388,7 @@ export class NocService {
         const payload = this.jwtService.verify<JwtPayload>(jwtToken, {
           secret,
         });
-        const allowed: string[] = [Role.PIC];
+        const allowed: string[] = [Role.PIC, Role.SUPER_ADMIN];
         if (payload?.sub && allowed.includes(payload.role)) {
           return;
         }
@@ -338,7 +398,7 @@ export class NocService {
     }
 
     throw new UnauthorizedException(
-      'Heartbeat NOC ditolak: sertakan header x-noc-agent-key atau sesi autentikasi internal yang sah.',
+      'Heartbeat NOC ditolak: sertakan token agent site, x-noc-agent-key, atau sesi autentikasi PIC/Super Admin yang sah.',
     );
   }
 
@@ -383,8 +443,23 @@ export class NocService {
       ? this.decryptRustdeskId(site.rustdeskId)
       : null;
 
+    const lastHeartbeatAt = site.lastPingAt
+      ? site.lastPingAt.toISOString()
+      : null;
+    const pcOnline = site.lastPingAt
+      ? Date.now() - site.lastPingAt.getTime() <= PC_ONLINE_THRESHOLD_MS
+      : false;
+    const pcStatus: 'ONLINE' | 'OFFLINE' | 'WAITING' = !site.lastPingAt
+      ? 'WAITING'
+      : pcOnline
+        ? 'ONLINE'
+        : 'OFFLINE';
+
     return {
       ...site,
+      lastHeartbeatAt,
+      pcOnline,
+      pcStatus,
       rustdeskId: decryptedRustdesk,
       rustdeskProtected: Boolean(site.rustdeskId) && !canRevealRustdesk,
       // FR-08: One-Click RustDesk Remote URI
@@ -824,12 +899,16 @@ export class NocService {
 
     const now = new Date();
     const nextStatus = dto.status ?? existing.status;
+    const cleanRustdesk = dto.rustdeskId?.replace(/\s+/g, '').trim();
 
     const updated = await this.prisma.videotronSite.update({
       where: { id },
       data: {
         lastPingAt: now,
         status: nextStatus,
+        ...(cleanRustdesk
+          ? { rustdeskId: this.encryptRustdeskId(cleanRustdesk) }
+          : {}),
       },
     });
 
@@ -839,6 +918,7 @@ export class NocService {
         siteId: id,
         status: nextStatus,
         lastPingAt: now.toISOString(),
+        rustdeskRunning: dto.rustdeskRunning ?? null,
         agentNotes: dto.agentNotes ?? null,
       },
       120,
@@ -1002,6 +1082,12 @@ export class NocController {
     return this.nocService.removeSite(id, user);
   }
 
+  @Get(':id/agent-config')
+  @Roles(Role.PIC, Role.SUPER_ADMIN)
+  getAgentConfig(@Param('id') id: string) {
+    return this.nocService.getSiteAgentConfig(id);
+  }
+
   @Public()
   @Post(':id/heartbeat')
   @HttpCode(HttpStatus.OK)
@@ -1015,7 +1101,12 @@ export class NocController {
     const cookieToken = req.cookies?.[ACCESS_TOKEN_COOKIE_NAME] as
       | string
       | undefined;
-    this.nocService.assertHeartbeatAuthorized(agentKey, authHeader, cookieToken);
+    this.nocService.assertHeartbeatAuthorized(
+      id,
+      agentKey,
+      authHeader,
+      cookieToken,
+    );
     return this.nocService.recordHeartbeat(id, dto);
   }
 }

@@ -480,6 +480,16 @@ export interface VideotronSiteDto {
   rustdeskId: string | null;
   rustdeskUri: string | null;
   lastHeartbeatAt: string | null;
+  lastPingAt?: string | null;
+  pcOnline?: boolean;
+  pcStatus?: "ONLINE" | "OFFLINE" | "WAITING";
+  liveHeartbeat?: {
+    siteId?: string;
+    status?: SiteStatus;
+    lastPingAt?: string;
+    rustdeskRunning?: boolean | null;
+    agentNotes?: string | null;
+  } | null;
   verificationStatus?: VerificationStatus;
   verificationNotes?: string | null;
   verifiedAt?: string | null;
@@ -581,9 +591,27 @@ export function deleteNocSite(id: string) {
   });
 }
 
+export interface NocSiteAgentConfigDto {
+  siteId: string;
+  siteName: string;
+  agentToken: string;
+  intervalSeconds: number;
+  onlineThresholdSeconds: number;
+  rustdeskId: string | null;
+}
+
+export function fetchNocSiteAgentConfig(id: string) {
+  return portalJson<NocSiteAgentConfigDto>(`/noc/sites/${id}/agent-config`);
+}
+
 export function triggerSiteHeartbeat(
   id: string,
-  payload: { status?: SiteStatus; agentNotes?: string },
+  payload: {
+    status?: SiteStatus;
+    agentNotes?: string;
+    rustdeskId?: string;
+    rustdeskRunning?: boolean;
+  },
 ) {
   return portalJson<VideotronSiteDto>(`/noc/sites/${id}/heartbeat`, {
     method: "POST",

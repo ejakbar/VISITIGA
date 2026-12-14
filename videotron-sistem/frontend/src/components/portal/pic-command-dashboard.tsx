@@ -22,6 +22,8 @@ import {
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
 import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
+import { PcStatusBadge, useNowTick } from "@/components/portal/pc-status-badge";
+import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
 import {
   DonutChartCard,
   HorizontalBarChartCard,
@@ -65,6 +67,8 @@ export function PicCommandDashboard() {
   const [selectedSite, setSelectedSite] = useState<VideotronSiteDto | null>(null);
   const [cctvModalSite, setCctvModalSite] = useState<VideotronSiteDto | null>(null);
   const [deleteModalSite, setDeleteModalSite] = useState<VideotronSiteDto | null>(null);
+  const [rustdeskModalSite, setRustdeskModalSite] = useState<VideotronSiteDto | null>(null);
+  const nowMs = useNowTick(15_000);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -402,9 +406,10 @@ export function PicCommandDashboard() {
                   <span className="font-mono text-[10.5px] text-[#555d68]">
                     ({selectedSite.location})
                   </span>
+                  <PcStatusBadge site={selectedSite} nowMs={nowMs} />
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setCctvModalSite(selectedSite)}
@@ -412,6 +417,14 @@ export function PicCommandDashboard() {
                 >
                   <Settings2 className="h-3 w-3 text-[#f25f22]" />
                   <span>{selectedSite.cctvUrl ? "Edit Path CCTV" : "Add Path CCTV"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRustdeskModalSite(selectedSite)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#e4e7ec] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#141c27] hover:border-[#f25f22] hover:text-[#f25f22]"
+                >
+                  <Monitor className="h-3 w-3 text-[#f25f22]" />
+                  <span>{selectedSite.rustdeskId ? "RustDesk & PC" : "Atur RustDesk"}</span>
                 </button>
                 {selectedSite.rustdeskUri && (
                   <a
@@ -503,6 +516,7 @@ export function PicCommandDashboard() {
                           >
                             {site.status === "NORMAL" ? "OK" : "ALERT"}
                           </span>
+                          <PcStatusBadge site={site} nowMs={nowMs} compact />
                         </div>
                       </div>
                       <CctvHlsPlayer
@@ -674,6 +688,17 @@ export function PicCommandDashboard() {
           onDeleted={async (deleted) => {
             setFeedback(`Titik "${deleted.name}" berhasil dihapus.`);
             setSelectedSite((prev) => (prev?.id === deleted.id ? null : prev));
+            await loadData();
+          }}
+        />
+      )}
+
+      {rustdeskModalSite && (
+        <RustdeskAgentModal
+          site={rustdeskModalSite}
+          onClose={() => setRustdeskModalSite(null)}
+          onUpdated={async (_updated, msg) => {
+            if (msg) setFeedback(msg);
             await loadData();
           }}
         />

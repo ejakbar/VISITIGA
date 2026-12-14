@@ -20,6 +20,12 @@ import {
 } from "lucide-react";
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
+import {
+  formatHeartbeatAge,
+  PcStatusBadge,
+  useNowTick,
+} from "@/components/portal/pc-status-badge";
+import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import { SiteManifestPanel } from "@/components/portal/site-manifest-panel";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
@@ -65,6 +71,8 @@ function NocSiteDetailContent() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [rustdeskModalOpen, setRustdeskModalOpen] = useState(false);
+  const nowMs = useNowTick(15_000);
 
   const loadSite = useCallback(async () => {
     setLoading(true);
@@ -316,16 +324,25 @@ function NocSiteDetailContent() {
         {/* Left 7 cols: Heartbeat Telemetry + CCTV Live Preview */}
         <div className="space-y-5 lg:col-span-7">
           <div className={cardClass}>
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-[#f25f22]" />
                 <h2 className="text-sm font-bold text-[#141c27]">
                   PC Heartbeat Telemetry
                 </h2>
               </div>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
-                {site.lastHeartbeatAt ? "ONLINE" : "WAITING AGENT"}
-              </span>
+              <div className="flex items-center gap-2">
+                <PcStatusBadge site={site} nowMs={nowMs} />
+                {canManageCctv && (
+                  <button
+                    type="button"
+                    onClick={() => setRustdeskModalOpen(true)}
+                    className="cursor-pointer rounded-lg border border-[#e4e7ec] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141c27] hover:border-[#f25f22] hover:text-[#f25f22]"
+                  >
+                    Atur RustDesk &amp; Agent
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -333,7 +350,7 @@ function NocSiteDetailContent() {
                 <p className="text-[11px] text-[#555d68]">Last Heartbeat</p>
                 <p className="mt-1 font-mono text-xs font-bold text-[#141c27]">
                   {site.lastHeartbeatAt
-                    ? new Date(site.lastHeartbeatAt).toLocaleString("id-ID")
+                    ? `${formatHeartbeatAge(site, nowMs)} (${new Date(site.lastHeartbeatAt).toLocaleString("id-ID")})`
                     : "Belum ada ping masuk"}
                 </p>
               </div>
@@ -344,6 +361,20 @@ function NocSiteDetailContent() {
                 <p className="mt-1 font-mono text-xs font-bold text-[#f25f22]">
                   {site.rustdeskId ?? "Belum dikonfigurasi"}
                 </p>
+                {typeof site.liveHeartbeat?.rustdeskRunning === "boolean" && (
+                  <p className="mt-0.5 font-mono text-[10px] text-[#555d68]">
+                    Aplikasi RustDesk:{" "}
+                    <span
+                      className={
+                        site.liveHeartbeat.rustdeskRunning
+                          ? "font-bold text-emerald-700"
+                          : "font-bold text-amber-700"
+                      }
+                    >
+                      {site.liveHeartbeat.rustdeskRunning ? "RUNNING" : "STOPPED"}
+                    </span>
+                  </p>
+                )}
               </div>
             </div>
 
@@ -718,6 +749,17 @@ function NocSiteDetailContent() {
           onClose={() => setDeleteModalOpen(false)}
           onDeleted={() => {
             router.push("/portal/noc");
+          }}
+        />
+      )}
+
+      {rustdeskModalOpen && canManageCctv && (
+        <RustdeskAgentModal
+          site={site}
+          onClose={() => setRustdeskModalOpen(false)}
+          onUpdated={async (_updated, msg) => {
+            if (msg) setFeedback(msg);
+            await loadSite();
           }}
         />
       )}
