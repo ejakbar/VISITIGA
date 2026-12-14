@@ -442,66 +442,83 @@ export function PicCommandDashboard() {
           )}
         </div>
 
-        {/* Right: Surveillance Feeds Grid 2x2 */}
-        <div className={`${cardClass} flex flex-col p-4 lg:col-span-5`}>
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Video className="h-4 w-4 text-[#f25f22]" />
-              <h2 className="text-sm font-bold text-[#141c27]">
-                Pratinjau CCTV (Grid 2×2)
-              </h2>
-            </div>
-            <Link
-              href="/portal/noc"
-              className="text-[11px] font-semibold text-[#f25f22] hover:underline"
-            >
-              Wall Penuh →
-            </Link>
-          </div>
-
-          <div className="grid flex-1 gap-3 sm:grid-cols-2">
-            {sites.slice(0, 4).map((site) => (
-              <div
-                key={site.id}
-                className="flex flex-col justify-between rounded-xl border border-[#e4e7ec] bg-[#fafbfd] p-2"
-              >
-                <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
-                  <Link
-                    href={`/portal/noc/${site.id}`}
-                    className="truncate text-[11px] font-bold text-[#141c27] hover:text-[#f25f22]"
-                  >
-                    {site.name}
-                  </Link>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setCctvModalSite(site)}
-                      title={site.cctvUrl ? "Edit Path CCTV" : "Add Path CCTV"}
-                      className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-semibold text-[#555d68] hover:bg-orange-50 hover:text-[#f25f22]"
-                    >
-                      {site.cctvUrl ? "Edit Path" : "+ Path"}
-                    </button>
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${site.status === "NORMAL"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-red-100 text-red-700"
-                        }`}
-                    >
-                      {site.status === "NORMAL" ? "OK" : "ALERT"}
-                    </span>
-                  </div>
+        {/* Right: Surveillance Feeds */}
+        {(() => {
+          const previewSites = sites.slice(0, 4);
+          return (
+            <div className={`${cardClass} flex flex-col p-4 lg:col-span-5 lg:self-start`}>
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Video className="h-4 w-4 text-[#f25f22]" />
+                  <h2 className="text-sm font-bold text-[#141c27]">
+                    {previewSites.length === 0
+                      ? "Pratinjau CCTV"
+                      : previewSites.length === 4
+                        ? "Pratinjau CCTV (Grid 2×2)"
+                        : `Pratinjau CCTV (${previewSites.length} Titik)`}
+                  </h2>
                 </div>
-                <CctvHlsPlayer
-                  hlsUrl={site.hlsUrl ?? site.streamUrls?.hlsUrl ?? null}
-                  webrtcUrl={site.webrtcUrl ?? site.streamUrls?.webrtcUrl ?? null}
-                  siteName={site.name}
-                  onConfigure={() => setCctvModalSite(site)}
-                  configureLabel="Add Path CCTV"
-                />
+                <Link
+                  href="/portal/noc"
+                  className="text-[11px] font-semibold text-[#f25f22] hover:underline"
+                >
+                  Wall Penuh →
+                </Link>
               </div>
-            ))}
-          </div>
-        </div>
+
+              {previewSites.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 text-center text-xs text-slate-400">
+                  Belum ada titik CCTV terdaftar.
+                </div>
+              ) : (
+                <div
+                  className={`grid content-start gap-3 ${previewSites.length === 1 ? "grid-cols-1" : "sm:grid-cols-2"}`}
+                >
+                  {previewSites.map((site) => (
+                    <div
+                      key={site.id}
+                      className="flex flex-col rounded-xl border border-[#e4e7ec] bg-[#fafbfd] p-2.5"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
+                        <Link
+                          href={`/portal/noc/${site.id}`}
+                          className="truncate text-[11px] font-bold text-[#141c27] hover:text-[#f25f22]"
+                        >
+                          {site.name}
+                        </Link>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setCctvModalSite(site)}
+                            title={site.cctvUrl ? "Edit Path CCTV" : "Add Path CCTV"}
+                            className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-semibold text-[#555d68] hover:bg-orange-50 hover:text-[#f25f22]"
+                          >
+                            {site.cctvUrl ? "Edit Path" : "+ Path"}
+                          </button>
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${site.status === "NORMAL"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-red-100 text-red-700"
+                              }`}
+                          >
+                            {site.status === "NORMAL" ? "OK" : "ALERT"}
+                          </span>
+                        </div>
+                      </div>
+                      <CctvHlsPlayer
+                        hlsUrl={site.hlsUrl ?? site.streamUrls?.hlsUrl ?? null}
+                        webrtcUrl={site.webrtcUrl ?? site.streamUrls?.webrtcUrl ?? null}
+                        siteName={site.name}
+                        onConfigure={() => setCctvModalSite(site)}
+                        configureLabel="Add Path CCTV"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Bottom: Active Work Tickets & Maintenance Orders */}

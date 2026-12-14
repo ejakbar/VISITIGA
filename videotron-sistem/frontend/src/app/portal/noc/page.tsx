@@ -302,7 +302,9 @@ function NocMonitoringContent() {
               />
             </div>
           ) : viewMode === "wall" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div
+              className={`grid content-start gap-4 ${filteredSites.slice(0, 4).length === 1 ? "grid-cols-1" : "sm:grid-cols-2"}`}
+            >
               {filteredSites.slice(0, 4).map((site) => (
                 <div
                   key={site.id}
