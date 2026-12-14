@@ -39,8 +39,12 @@ export function CctvHlsPlayer({
       hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
-        backBufferLength: 10,
-        liveSyncDurationCount: 3,
+        liveSyncDuration: 2,
+        liveMaxLatencyDuration: 5,
+        maxLiveSyncPlaybackRate: 1.5,
+        backBufferLength: 2,
+        maxBufferLength: 4,
+        maxMaxBufferLength: 6,
       });
       hls.loadSource(hlsUrl);
       hls.attachMedia(video);
