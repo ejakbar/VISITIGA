@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
     depends_on:
       - mediamtx
-    command: tunnel --no-autoupdate --url http://mediamtx:8888
+    command: tunnel --no-autoupdate --protocol http2 --url http://mediamtx:8888
 
 volumes:
   pgdata:

@@ -34,28 +34,111 @@ export function CctvHlsPlayer({
     if (!video || !hlsUrl) return;
 
     let hls: Hls | null = null;
+    let disposed = false;
+    let userPaused = false;
+    let recovering = false;
+    let networkRetryCount = 0;
+    let networkRetryTimer: number | null = null;
+
+    const clearRetryTimer = () => {
+      if (networkRetryTimer !== null) {
+        window.clearTimeout(networkRetryTimer);
+        networkRetryTimer = null;
+      }
+    };
+
+    const tryResume = () => {
+      if (disposed || userPaused) return;
+      if (video.paused) {
+        void video.play().catch(() => undefined);
+      }
+    };
+
+    const onPlay = () => {
+      userPaused = false;
+    };
+    const onPlaying = () => {
+      recovering = false;
+      networkRetryCount = 0;
+    };
+    const onPause = () => {
+      if (
+        !recovering &&
+        !video.ended &&
+        video.readyState >= 3 &&
+        document.visibilityState === "visible"
+      ) {
+        userPaused = true;
+      }
+    };
+    const onCanPlay = () => {
+      tryResume();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible" || disposed || userPaused) return;
+      if (hls?.liveSyncPosition && video.currentTime < hls.liveSyncPosition - 8) {
+        video.currentTime = hls.liveSyncPosition;
+      }
+      tryResume();
+    };
+
+    video.addEventListener("play", onPlay);
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("pause", onPause);
+    video.addEventListener("canplay", onCanPlay);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     if (Hls.isSupported()) {
       hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
-        // Gunakan hitungan segmen agar player selalu mulai dari keyframe penuh (mencegah layar hitam pada GOP 2-4 detik)
-        liveSyncDurationCount: 1,
-        liveMaxLatencyDurationCount: 3,
-        maxLiveSyncPlaybackRate: 1.35,
-        backBufferLength: 4,
-        maxBufferLength: 10,
-        maxMaxBufferLength: 20,
+        // Cadangan 2 segmen agar tahan jitter internet/tunnel sambil tetap menjaga delay 3-5 detik
+        liveSyncDurationCount: 2,
+        liveMaxLatencyDurationCount: 4,
+        maxLiveSyncPlaybackRate: 1.1,
+        backBufferLength: 8,
+        maxBufferLength: 16,
+        maxMaxBufferLength: 30,
+        fragLoadingMaxRetry: 6,
+        manifestLoadingMaxRetry: 6,
+        levelLoadingMaxRetry: 6,
       });
       hls.loadSource(hlsUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        void video.play().catch(() => undefined);
+        tryResume();
+      });
+      hls.on(Hls.Events.FRAG_BUFFERED, () => {
+        tryResume();
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
+        if (!data.fatal) {
+          if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+            if (hls?.liveSyncPosition && video.currentTime < hls.liveSyncPosition - 1.5) {
+              recovering = true;
+              video.currentTime = hls.liveSyncPosition;
+            }
+            tryResume();
+          }
+          return;
+        }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          recovering = true;
           hls?.recoverMediaError();
+          tryResume();
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetryCount < 4) {
+          recovering = true;
+          networkRetryCount += 1;
+          clearRetryTimer();
+          const delayMs = networkRetryCount * 2000;
+          networkRetryTimer = window.setTimeout(() => {
+            if (!disposed && hls) {
+              hls.startLoad();
+              tryResume();
+            }
+          }, delayMs);
           return;
         }
         setFailedStreamKey(currentStreamKey);
@@ -67,6 +150,13 @@ export function CctvHlsPlayer({
     }
 
     return () => {
+      disposed = true;
+      clearRetryTimer();
+      video.removeEventListener("play", onPlay);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("canplay", onCanPlay);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       hls?.destroy();
     };
   }, [hlsUrl, mode, retryKey, currentStreamKey]);
@@ -79,7 +169,7 @@ export function CctvHlsPlayer({
         <div className="flex items-center justify-between text-[10.5px]">
           <span className="inline-flex items-center gap-1 font-mono text-emerald-700">
             <Radio className="h-3 w-3" />
-            <span>MediaMTX Sub-Stream (&lt;2.0s)</span>
+            <span>MediaMTX Live Stream</span>
           </span>
           <div className="flex rounded-lg bg-[#f8f9ff] p-0.5 font-mono font-bold ring-1 ring-slate-900/[0.06]">
             <button
