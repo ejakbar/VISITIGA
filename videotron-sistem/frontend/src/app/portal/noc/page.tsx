@@ -278,9 +278,9 @@ function NocMonitoringContent() {
 
       {/* Main Split: Indonesia Map / List + Right Site Inspector */}
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+        <div className="flex flex-col lg:col-span-8">
           {viewMode === "map" ? (
-            <div className="relative h-[560px] overflow-hidden rounded-2xl border border-[#e4e7ec] bg-white p-2">
+            <div className="relative min-h-[560px] flex-1 overflow-hidden rounded-2xl border border-[#e4e7ec] bg-white p-2">
               <div className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#e4e7ec] bg-white/95 px-4 py-1.5 text-[11px] font-semibold text-[#141c27] shadow-md backdrop-blur-xs">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 <span>Indonesia Archipelago NOC</span>

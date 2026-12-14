@@ -378,7 +378,7 @@ export function PicCommandDashboard() {
             />
           </div>
 
-          <div className="h-[360px] overflow-hidden rounded-xl border border-[#e4e7ec]">
+          <div className="min-h-[380px] flex-1 overflow-hidden rounded-xl border border-[#e4e7ec]">
             <NocIndonesiaMap
               sites={filteredMapSites}
               selectedSite={selectedSite}

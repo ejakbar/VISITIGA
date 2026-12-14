@@ -27,6 +27,23 @@ function FocusSelectedSite({ site }: { site: VideotronSiteDto | null }) {
   return null;
 }
 
+function AutoResizeMap() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    if (typeof ResizeObserver === "undefined") {
+      map.invalidateSize();
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
 export default function NocIndonesiaMap({
   sites,
   selectedSite,
@@ -48,6 +65,7 @@ export default function NocIndonesiaMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <FocusSelectedSite site={selectedSite} />
+      <AutoResizeMap />
       {sites.map((site) => (
         <Marker
           key={site.id}
