@@ -39,19 +39,26 @@ export function CctvHlsPlayer({
       hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
-        liveSyncDuration: 2,
-        liveMaxLatencyDuration: 5,
-        maxLiveSyncPlaybackRate: 1.5,
-        backBufferLength: 2,
-        maxBufferLength: 4,
-        maxMaxBufferLength: 6,
+        // Gunakan hitungan segmen agar player selalu mulai dari keyframe penuh (mencegah layar hitam pada GOP 2-4 detik)
+        liveSyncDurationCount: 1,
+        liveMaxLatencyDurationCount: 3,
+        maxLiveSyncPlaybackRate: 1.35,
+        backBufferLength: 4,
+        maxBufferLength: 10,
+        maxMaxBufferLength: 20,
       });
       hls.loadSource(hlsUrl);
       hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        void video.play().catch(() => undefined);
+      });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (data.fatal) {
-          setFailedStreamKey(currentStreamKey);
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls?.recoverMediaError();
+          return;
         }
+        setFailedStreamKey(currentStreamKey);
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsUrl;
