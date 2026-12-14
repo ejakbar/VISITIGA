@@ -472,6 +472,11 @@ export interface VideotronSiteDto {
   cctvUrl: string | null;
   hlsUrl: string | null;
   webrtcUrl: string | null;
+  streamUrls?: {
+    rtspUrl: string;
+    webrtcUrl: string | null;
+    hlsUrl: string | null;
+  } | null;
   rustdeskId: string | null;
   rustdeskUri: string | null;
   lastHeartbeatAt: string | null;

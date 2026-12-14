@@ -362,18 +362,18 @@ function NewNocSiteContent() {
               <label className="mb-1 block text-xs font-semibold text-[#141c27]">
                 Path / URL CCTV (MediaMTX / RTSP)
               </label>
-              <input
-                type="text"
-                value={cctvUrl}
-                onChange={(e) => setCctvUrl(e.target.value)}
-                placeholder="Contoh: cam-bundaran-hi atau rtsp://mediamtx:8554/cam-01"
-                className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
-              />
-              <p className="mt-1 text-[11px] leading-relaxed text-[#555d68]">
-                Isi slug path MediaMTX atau URL kamera{" "}
-                <span className="font-mono">rtsp://</span> yang baru dipasang di
-                lapangan.
-              </p>
+                <input
+                  type="text"
+                  value={cctvUrl}
+                  onChange={(e) => setCctvUrl(e.target.value)}
+                  placeholder="Contoh: nvr-01 atau https://xxxx.trycloudflare.com/nvr-01/index.m3u8"
+                  className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] leading-relaxed text-[#555d68]">
+                  Isi URL tunnel HTTPS MediaMTX (mis.{" "}
+                  <span className="font-mono">https://xxxx.trycloudflare.com/nvr-01/index.m3u8</span>)
+                  atau slug path MediaMTX (<span className="font-mono">nvr-01</span>).
+                </p>
             </div>
 
             <div>
@@ -413,7 +413,7 @@ export default function NewNocSitePage() {
   return (
     <PortalShell
       title="Tambah Titik Videotron & CCTV"
-      allowedRoles={["PIC"]}
+      allowedRoles={["PIC", "SUPER_ADMIN"]}
     >
       <NewNocSiteContent />
     </PortalShell>

@@ -105,7 +105,7 @@ export function assertSafeRtspUrl(rawUrl?: string | null): string | null {
       return trimmed;
     }
     throw new BadRequestException(
-      'Format path MediaMTX tidak valid. Gunakan huruf, angka, "-", "_", atau "/" (contoh: site-bandung/cam-01).',
+      'Format path MediaMTX tidak valid. Gunakan huruf, angka, "-", "_", atau "/" (contoh: nvr-01 atau site-bandung/cam-01).',
     );
   }
 
@@ -114,13 +114,17 @@ export function assertSafeRtspUrl(rawUrl?: string | null): string | null {
     parsed = new URL(trimmed);
   } catch {
     throw new BadRequestException(
-      'URL CCTV tidak valid. Gunakan format rtsp://, rtsps://, atau path MediaMTX yang sah.',
+      'URL CCTV tidak valid. Gunakan path MediaMTX, URL rtsp://, rtsps://, atau HTTPS HLS (.m3u8) yang sah.',
     );
   }
 
-  if (parsed.protocol !== 'rtsp:' && parsed.protocol !== 'rtsps:') {
+  if (
+    parsed.protocol !== 'rtsp:' &&
+    parsed.protocol !== 'rtsps:' &&
+    parsed.protocol !== 'https:'
+  ) {
     throw new BadRequestException(
-      'Protokol URL CCTV tidak diizinkan. Hanya rtsp:// atau rtsps:// yang diperbolehkan.',
+      'Protokol URL CCTV tidak diizinkan. Gunakan path MediaMTX, rtsp://, rtsps://, atau https://.',
     );
   }
 
@@ -352,13 +356,26 @@ export class NocService {
     ).replace(/\/$/, '');
 
     let streamSlug: string | null = null;
+    let hlsUrl: string | null = null;
+    let webrtcUrl: string | null = null;
+
     if (site.cctvUrl) {
-      try {
-        const parsed = new URL(site.cctvUrl);
-        streamSlug = parsed.pathname.replace(/^\/+/, '') || null;
-      } catch {
-        const parts = site.cctvUrl.split('/').filter(Boolean);
-        streamSlug = parts[parts.length - 1] ?? null;
+      const trimmedCctv = site.cctvUrl.trim();
+      if (/^https:\/\//i.test(trimmedCctv)) {
+        const cleanHttps = trimmedCctv.replace(/\/+$/, '');
+        hlsUrl = /\.m3u8(\?.*)?$/i.test(trimmedCctv)
+          ? trimmedCctv
+          : `${cleanHttps}/index.m3u8`;
+        webrtcUrl = null;
+      } else {
+        try {
+          const parsed = new URL(trimmedCctv);
+          streamSlug = parsed.pathname.replace(/^\/+/, '') || null;
+        } catch {
+          streamSlug = trimmedCctv.replace(/^\/+|\/+$/g, '') || null;
+        }
+        hlsUrl = streamSlug ? `${hlsBase}/${streamSlug}/index.m3u8` : null;
+        webrtcUrl = streamSlug ? `${webrtcBase}/${streamSlug}` : null;
       }
     }
 
@@ -372,12 +389,15 @@ export class NocService {
       rustdeskProtected: Boolean(site.rustdeskId) && !canRevealRustdesk,
       // FR-08: One-Click RustDesk Remote URI
       rustdeskUri: decryptedRustdesk ? `rustdesk://${decryptedRustdesk}` : null,
+      // Expose di root objek agar sesuai dengan DTO frontend sekaligus menjaga streamUrls
+      hlsUrl,
+      webrtcUrl,
       // FR-07: Multi-Brand CCTV Real-Time Streaming via MediaMTX (WebRTC & HLS < 2s)
       streamUrls: site.cctvUrl
         ? {
           rtspUrl: site.cctvUrl,
-          webrtcUrl: streamSlug ? `${webrtcBase}/${streamSlug}` : null,
-          hlsUrl: streamSlug ? `${hlsBase}/${streamSlug}/index.m3u8` : null,
+          webrtcUrl,
+          hlsUrl,
         }
         : null,
     };
@@ -565,9 +585,12 @@ export class NocService {
   }
 
   private assertPicFieldOnly(currentUser?: AuthenticatedUser) {
-    if (!currentUser || currentUser.role !== Role.PIC) {
+    if (
+      !currentUser ||
+      (currentUser.role !== Role.PIC && currentUser.role !== Role.SUPER_ADMIN)
+    ) {
       throw new ForbiddenException(
-        'Form pengisian titik & konfigurasi CCTV NOC hanya dapat diisi oleh PIC. Sisi Admin hanya melakukan verifikasi.',
+        'Form pengisian titik & konfigurasi CCTV NOC hanya dapat diisi oleh PIC atau Super Admin. Sisi Admin hanya melakukan verifikasi.',
       );
     }
   }
@@ -924,7 +947,7 @@ export class NocController {
   }
 
   @Post()
-  @Roles(Role.PIC)
+  @Roles(Role.PIC, Role.SUPER_ADMIN)
   create(
     @Body() dto: CreateVideotronSiteDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -933,7 +956,7 @@ export class NocController {
   }
 
   @Patch(':id')
-  @Roles(Role.PIC)
+  @Roles(Role.PIC, Role.SUPER_ADMIN)
   update(
     @Param('id') id: string,
     @Body() dto: UpdateVideotronSiteDto,
@@ -943,7 +966,7 @@ export class NocController {
   }
 
   @Patch(':id/cctv')
-  @Roles(Role.PIC)
+  @Roles(Role.PIC, Role.SUPER_ADMIN)
   updateCctvPath(
     @Param('id') id: string,
     @Body() dto: UpdateSiteCctvDto,

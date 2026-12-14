@@ -22,11 +22,13 @@ export function CctvHlsPlayer({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [mode, setMode] = useState<"hls" | "webrtc">("hls");
-  const [streamError, setStreamError] = useState(false);
+  const [failedStreamKey, setFailedStreamKey] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
+  const currentStreamKey = `${hlsUrl ?? ""}|${retryKey}`;
+  const streamError = failedStreamKey === currentStreamKey;
+
   useEffect(() => {
-    setStreamError(false);
     if (mode !== "hls") return;
     const video = videoRef.current;
     if (!video || !hlsUrl) return;
@@ -35,26 +37,28 @@ export function CctvHlsPlayer({
 
     if (Hls.isSupported()) {
       hls = new Hls({
+        enableWorker: true,
         lowLatencyMode: true,
         backBufferLength: 10,
+        liveSyncDurationCount: 3,
       });
       hls.loadSource(hlsUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (data.fatal) {
-          setStreamError(true);
+          setFailedStreamKey(currentStreamKey);
         }
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsUrl;
     } else {
-      setStreamError(true);
+      queueMicrotask(() => setFailedStreamKey(currentStreamKey));
     }
 
     return () => {
       hls?.destroy();
     };
-  }, [hlsUrl, mode, retryKey]);
+  }, [hlsUrl, mode, retryKey, currentStreamKey]);
 
   const hasAnyStream = Boolean(hlsUrl || webrtcUrl);
 

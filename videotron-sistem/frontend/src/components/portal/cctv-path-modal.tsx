@@ -76,23 +76,25 @@ export function CctvPathModal({
 
         <div className="space-y-1.5">
           <label className="block text-xs font-semibold text-[#141c27]">
-            Path MediaMTX / URL RTSP CCTV
+            Path MediaMTX / URL Stream HTTPS HLS
           </label>
           <input
             type="text"
             autoFocus
             value={cctvPath}
             onChange={(e) => setCctvPath(e.target.value)}
-            placeholder="Contoh: cam-dago-01 atau rtsp://mediamtx:8554/cam-01"
+            placeholder="Contoh: nvr-01 atau https://xxxx.trycloudflare.com/nvr-01/index.m3u8"
             className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
           />
           <p className="text-[11px] leading-relaxed text-[#555d68]">
-            Masukkan slug path MediaMTX (mis.{" "}
-            <span className="font-mono text-[#141c27]">site-bandung/cam-01</span>
-            ) atau URL stream{" "}
-            <span className="font-mono text-[#141c27]">rtsp://</span> /{" "}
-            <span className="font-mono text-[#141c27]">rtsps://</span>.
-            Kosongkan untuk menonaktifkan stream.
+            Masukkan URL tunnel HTTPS MediaMTX (mis.{" "}
+            <span className="font-mono text-[#141c27]">
+              https://xxxx.trycloudflare.com/nvr-01/index.m3u8
+            </span>
+            ) atau slug path MediaMTX (mis.{" "}
+            <span className="font-mono text-[#141c27]">nvr-01</span>) jika{" "}
+            <span className="font-mono text-[#141c27]">MEDIAMTX_HLS_BASE_URL</span>{" "}
+            sudah diset. Kosongkan untuk menonaktifkan stream.
           </p>
         </div>
 

@@ -21,5 +21,29 @@ services:
     ports:
       - "6379:6379"
 
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: videotron-mediamtx
+    profiles: ["cctv"]
+    restart: unless-stopped
+    ports:
+      - "8554:8554"
+      - "8888:8888"
+      - "8889:8889"
+      - "8890:8890/udp"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  cctv-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: videotron-cctv-tunnel
+    profiles: ["cctv"]
+    restart: unless-stopped
+    depends_on:
+      - mediamtx
+    command: tunnel --no-autoupdate --url http://mediamtx:8888
+
 volumes:
   pgdata:

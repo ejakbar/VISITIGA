@@ -50,6 +50,8 @@ const NocIndonesiaMap = dynamic(
 function NocMonitoringContent() {
   const { user, lastEvent } = usePortalContext();
   const isPic = user.role === "PIC";
+  const canManageCctv =
+    user.role === "PIC" || user.role === "SUPER_ADMIN";
   const isAdminReviewer =
     user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 
@@ -248,7 +250,7 @@ function NocMonitoringContent() {
             </button>
           </div>
 
-          {isPic && (
+          {canManageCctv && (
             <Link
               href="/portal/noc/sites/new"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#f25f22] px-3 py-2 text-xs font-semibold text-white hover:bg-[#dc4f14]"
@@ -326,9 +328,13 @@ function NocMonitoringContent() {
                     </span>
                   </div>
                   <CctvHlsPlayer
-                    hlsUrl={site.hlsUrl}
-                    webrtcUrl={site.webrtcUrl}
+                    hlsUrl={site.hlsUrl ?? site.streamUrls?.hlsUrl ?? null}
+                    webrtcUrl={site.webrtcUrl ?? site.streamUrls?.webrtcUrl ?? null}
                     siteName={site.name}
+                    onConfigure={
+                      canManageCctv ? () => setCctvModalSite(site) : undefined
+                    }
+                    configureLabel="Add Path CCTV"
                   />
                   <div className="mt-2.5 flex items-center justify-between text-[11px]">
                     <span className="font-mono text-[#555d68]">
@@ -471,7 +477,7 @@ function NocMonitoringContent() {
                   <p className="font-mono text-[10.5px] font-bold text-slate-500">
                     2. LED SCREEN VISUAL VERIFICATION (CCTV)
                   </p>
-                  {isPic && (
+                  {canManageCctv && (
                     <button
                       type="button"
                       onClick={() => setCctvModalSite(selectedSite)}
@@ -483,11 +489,11 @@ function NocMonitoringContent() {
                   )}
                 </div>
                 <CctvHlsPlayer
-                  hlsUrl={selectedSite.hlsUrl}
-                  webrtcUrl={selectedSite.webrtcUrl}
+                  hlsUrl={selectedSite.hlsUrl ?? selectedSite.streamUrls?.hlsUrl ?? null}
+                  webrtcUrl={selectedSite.webrtcUrl ?? selectedSite.streamUrls?.webrtcUrl ?? null}
                   siteName={selectedSite.name}
                   onConfigure={
-                    isPic ? () => setCctvModalSite(selectedSite) : undefined
+                    canManageCctv ? () => setCctvModalSite(selectedSite) : undefined
                   }
                   configureLabel="Add Path CCTV"
                 />
@@ -634,7 +640,7 @@ function NocMonitoringContent() {
         </div>
       </div>
 
-      {cctvModalSite && isPic && (
+      {cctvModalSite && canManageCctv && (
         <CctvPathModal
           site={cctvModalSite}
           onClose={() => setCctvModalSite(null)}

@@ -481,8 +481,8 @@ export function PicCommandDashboard() {
                   </div>
                 </div>
                 <CctvHlsPlayer
-                  hlsUrl={site.hlsUrl}
-                  webrtcUrl={site.webrtcUrl}
+                  hlsUrl={site.hlsUrl ?? site.streamUrls?.hlsUrl ?? null}
+                  webrtcUrl={site.webrtcUrl ?? site.streamUrls?.webrtcUrl ?? null}
                   siteName={site.name}
                   onConfigure={() => setCctvModalSite(site)}
                   configureLabel="Add Path CCTV"

@@ -44,6 +44,8 @@ function NocSiteDetailContent() {
   const siteId = params.id;
   const { user, lastEvent } = usePortalContext();
   const isPic = user.role === "PIC";
+  const canManageCctv =
+    user.role === "PIC" || user.role === "SUPER_ADMIN";
   const isAdminReviewer =
     user.role === "ADMIN" || user.role === "SUPER_ADMIN";
 
@@ -98,7 +100,7 @@ function NocSiteDetailContent() {
 
   const handleSaveCctv = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!site || !isPic) return;
+    if (!site || !canManageCctv) return;
     setSaving(true);
     setError(null);
     try {
@@ -348,10 +350,10 @@ function NocSiteDetailContent() {
               </h2>
             </div>
             <CctvHlsPlayer
-              hlsUrl={site.hlsUrl}
-              webrtcUrl={site.webrtcUrl}
+              hlsUrl={site.hlsUrl ?? site.streamUrls?.hlsUrl ?? null}
+              webrtcUrl={site.webrtcUrl ?? site.streamUrls?.webrtcUrl ?? null}
               siteName={site.name}
-              onConfigure={isPic ? focusCctvSettings : undefined}
+              onConfigure={canManageCctv ? focusCctvSettings : undefined}
               configureLabel="Atur Path CCTV"
             />
           </div>
@@ -518,41 +520,41 @@ function NocSiteDetailContent() {
               </div>
             </div>
 
-            {isPic ? (
+            {canManageCctv ? (
               <form
                 onSubmit={handleSaveCctv}
                 className="space-y-3 border-t border-slate-100 pt-3"
               >
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-[#141c27]">
-                    Path / Stream CCTV (MediaMTX / RTSP)
+                    Path MediaMTX / URL HTTPS HLS
                   </label>
                   <input
                     ref={cctvInputRef}
                     type="text"
                     value={cctvInput}
                     onChange={(e) => setCctvInput(e.target.value)}
-                    placeholder="cam-01 atau rtsp://user:pass@ip:554/cam-01"
+                    placeholder="nvr-01 atau https://xxxx.trycloudflare.com/nvr-01/index.m3u8"
                     className="h-9 w-full rounded-lg bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
                   />
                   <p className="mt-1 text-[10.5px] text-[#555d68]">
-                    Isi nama stream path MediaMTX (mis.{" "}
-                    <span className="font-mono">site-bandung/cam-01</span>) atau URL{" "}
-                    <span className="font-mono">rtsp://</span> kamera di lokasi.
+                    Isi URL HLS HTTPS (mis.{" "}
+                    <span className="font-mono">https://xxxx.trycloudflare.com/nvr-01/index.m3u8</span>)
+                    atau slug path MediaMTX (<span className="font-mono">nvr-01</span>).
                   </p>
                 </div>
 
-                {site.hlsUrl && (
+                {(site.hlsUrl ?? site.streamUrls?.hlsUrl) && (
                   <div className="rounded-lg bg-[#f8f9ff] px-3 py-2 text-[10.5px] text-[#555d68]">
                     <p className="font-semibold text-[#141c27]">
                       Endpoint Stream Aktif:
                     </p>
                     <p className="mt-0.5 truncate font-mono">
-                      HLS: {site.hlsUrl}
+                      HLS: {site.hlsUrl ?? site.streamUrls?.hlsUrl}
                     </p>
-                    {site.webrtcUrl && (
+                    {(site.webrtcUrl ?? site.streamUrls?.webrtcUrl) && (
                       <p className="truncate font-mono">
-                        WebRTC: {site.webrtcUrl}
+                        WebRTC: {site.webrtcUrl ?? site.streamUrls?.webrtcUrl}
                       </p>
                     )}
                   </div>
@@ -570,24 +572,24 @@ function NocSiteDetailContent() {
               </form>
             ) : (
               <div className="space-y-2 border-t border-slate-100 pt-3 text-[11px] text-[#555d68]">
-                {site.hlsUrl && (
+                {(site.hlsUrl ?? site.streamUrls?.hlsUrl) && (
                   <div className="rounded-lg bg-[#f8f9ff] px-3 py-2">
                     <p className="font-semibold text-[#141c27]">
                       Endpoint Stream Aktif:
                     </p>
                     <p className="mt-0.5 truncate font-mono">
-                      HLS: {site.hlsUrl}
+                      HLS: {site.hlsUrl ?? site.streamUrls?.hlsUrl}
                     </p>
-                    {site.webrtcUrl && (
+                    {(site.webrtcUrl ?? site.streamUrls?.webrtcUrl) && (
                       <p className="truncate font-mono">
-                        WebRTC: {site.webrtcUrl}
+                        WebRTC: {site.webrtcUrl ?? site.streamUrls?.webrtcUrl}
                       </p>
                     )}
                   </div>
                 )}
                 <p className="rounded-lg bg-[#f8f9ff] px-3 py-2">
                   Pengisian titik lokasi dan path CCTV hanya dilakukan oleh PIC
-                  di lapangan. Admin hanya memverifikasi hasil kegiatan PIC.
+                  atau Super Admin. Admin hanya memverifikasi hasil kegiatan PIC.
                 </p>
               </div>
             )}
