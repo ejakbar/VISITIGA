@@ -13,11 +13,11 @@ param(
 
   [string]$AgentToken = "",
   [string]$AgentKey = "",
+  [string]$PermanentPassword = "",
   [int]$IntervalSeconds = 30
 )
 
-function Get-LocalRustdeskInfo {
-  $running = [bool](Get-Process -Name "rustdesk" -ErrorAction SilentlyContinue)
+function Get-RustdeskExe {
   $exeCandidates = @(
     "$env:ProgramFiles\RustDesk\rustdesk.exe",
     "${env:ProgramFiles(x86)}\RustDesk\rustdesk.exe",
@@ -28,6 +28,23 @@ function Get-LocalRustdeskInfo {
     $cmd = Get-Command "rustdesk.exe" -ErrorAction SilentlyContinue
     if ($cmd) { $exePath = $cmd.Source }
   }
+  return $exePath
+}
+
+if ($PermanentPassword) {
+  $exe = Get-RustdeskExe
+  if ($exe) {
+    try {
+      & $exe --service 2>$null
+      & $exe --password $PermanentPassword 2>$null
+      Write-Host "[VISITIGA Agent] Password permanen RustDesk diterapkan (mode tanpa ACC)." -ForegroundColor Cyan
+    } catch { }
+  }
+}
+
+function Get-LocalRustdeskInfo {
+  $running = [bool](Get-Process -Name "rustdesk" -ErrorAction SilentlyContinue)
+  $exePath = Get-RustdeskExe
 
   $id = $null
   if ($exePath) {

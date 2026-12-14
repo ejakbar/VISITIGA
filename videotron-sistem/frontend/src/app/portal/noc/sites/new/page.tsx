@@ -92,6 +92,7 @@ function NewNocSiteContent() {
   const [mapZoom, setMapZoom] = useState(13);
   const [cctvUrl, setCctvUrl] = useState("");
   const [rustdeskId, setRustdeskId] = useState("");
+  const [rustdeskPassword, setRustdeskPassword] = useState("");
 
   const [mapSearchQuery, setMapSearchQuery] = useState("");
   const [searchingMap, setSearchingMap] = useState(false);
@@ -184,7 +185,8 @@ function NewNocSiteContent() {
         latitude,
         longitude,
         cctvUrl: cctvUrl.trim() || undefined,
-        rustdeskId: rustdeskId.trim() || undefined,
+        rustdeskId: rustdeskId.replace(/\s+/g, "").trim() || undefined,
+        rustdeskPassword: rustdeskPassword.trim() || undefined,
       });
       router.push(`/portal/noc/${created.id}`);
     } catch (err) {
@@ -376,18 +378,32 @@ function NewNocSiteContent() {
                 </p>
             </div>
 
-            <div>
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#141c27]">
-                <Monitor className="h-3.5 w-3.5 text-[#555d68]" />
-                <span>RustDesk ID (Opsional)</span>
-              </label>
-              <input
-                type="text"
-                value={rustdeskId}
-                onChange={(e) => setRustdeskId(e.target.value)}
-                placeholder="Contoh: 123 456 789"
-                className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
-              />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#141c27]">
+                  <Monitor className="h-3.5 w-3.5 text-[#555d68]" />
+                  <span>RustDesk ID (Opsional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={rustdeskId}
+                  onChange={(e) => setRustdeskId(e.target.value)}
+                  placeholder="Contoh: 123 456 789"
+                  className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#141c27]">
+                  <span>Password Permanen (Tanpa ACC)</span>
+                </label>
+                <input
+                  type="password"
+                  value={rustdeskPassword}
+                  onChange={(e) => setRustdeskPassword(e.target.value)}
+                  placeholder="Password unattended access"
+                  className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 

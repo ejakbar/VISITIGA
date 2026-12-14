@@ -185,7 +185,10 @@ export class TicketsService {
     T extends {
       picId: string | null;
       status: TicketStatus;
-      site?: { rustdeskId: string | null } | null;
+      site?: {
+        rustdeskId: string | null;
+        rustdeskPassword?: string | null;
+      } | null;
     },
   >(ticket: T, currentUser?: AuthenticatedUser): T {
     if (!ticket.site) return ticket;
@@ -206,6 +209,14 @@ export class TicketsService {
           ticket.site.rustdeskId,
           canReveal,
         ),
+        ...(ticket.site.rustdeskPassword !== undefined
+          ? {
+              rustdeskPassword: this.nocService.decryptRustdeskForTicket(
+                ticket.site.rustdeskPassword,
+                canReveal,
+              ),
+            }
+          : {}),
       },
     };
   }

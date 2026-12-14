@@ -191,6 +191,7 @@ model VideotronSite {
   status             SiteStatus         @default(NORMAL)
   cctvUrl            String?            // URL RTSP CCTV untuk MediaMTX
   rustdeskId         String?            // ID RustDesk untuk One-Click Remote Action
+  rustdeskPassword   String?            // Password Permanen RustDesk (AES-256-GCM) untuk Unattended Access
   lastPingAt         DateTime?
   verificationStatus VerificationStatus @default(PENDING)
   verificationNotes  String?            @db.Text

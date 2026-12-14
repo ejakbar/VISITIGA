@@ -171,6 +171,10 @@ export class CreateVideotronSiteDto {
   @IsOptional()
   @IsString()
   rustdeskId?: string;
+
+  @IsOptional()
+  @IsString()
+  rustdeskPassword?: string;
 }
 
 export class UpdateVideotronSiteDto extends PartialType(
@@ -442,6 +446,9 @@ export class NocService {
     const decryptedRustdesk = canRevealRustdesk
       ? this.decryptRustdeskId(site.rustdeskId)
       : null;
+    const decryptedPassword = canRevealRustdesk
+      ? this.decryptRustdeskId(site.rustdeskPassword)
+      : null;
 
     const lastHeartbeatAt = site.lastPingAt
       ? site.lastPingAt.toISOString()
@@ -461,7 +468,9 @@ export class NocService {
       pcOnline,
       pcStatus,
       rustdeskId: decryptedRustdesk,
-      rustdeskProtected: Boolean(site.rustdeskId) && !canRevealRustdesk,
+      rustdeskPassword: decryptedPassword,
+      hasRustdeskPassword: Boolean(site.rustdeskPassword),
+      rustdeskProtected: Boolean(site.rustdeskId || site.rustdeskPassword) && !canRevealRustdesk,
       // FR-08: One-Click RustDesk Remote URI
       rustdeskUri: decryptedRustdesk ? `rustdesk://${decryptedRustdesk}` : null,
       // Expose di root objek agar sesuai dengan DTO frontend sekaligus menjaga streamUrls
@@ -523,7 +532,8 @@ export class NocService {
     return sites.map((site) => {
       const canReveal =
         isAdmin ||
-        (currentUser?.role === Role.PIC && allowedPicSiteSet.has(site.id));
+        currentUser?.role === Role.PIC ||
+        allowedPicSiteSet.has(site.id);
       return {
         ...this.enrichSite(site, canReveal),
         activeTicketCount: site._count.tickets,
@@ -653,7 +663,10 @@ export class NocService {
     ]);
 
     return {
-      ...this.enrichSite(site, Boolean(isAdmin || hasActiveTicketForSite)),
+      ...this.enrichSite(
+        site,
+        Boolean(isAdmin || currentUser?.role === Role.PIC || hasActiveTicketForSite),
+      ),
       liveHeartbeat,
       projectManifest,
     };
@@ -677,6 +690,7 @@ export class NocService {
     this.assertPicFieldOnly(currentUser);
     const safeCctvUrl = assertSafeRtspUrl(dto.cctvUrl);
     const encryptedRustdesk = this.encryptRustdeskId(dto.rustdeskId);
+    const encryptedPassword = this.encryptRustdeskId(dto.rustdeskPassword);
 
     const created = await this.prisma.videotronSite.create({
       data: {
@@ -687,14 +701,16 @@ export class NocService {
         status: dto.status ?? SiteStatus.NORMAL,
         cctvUrl: safeCctvUrl,
         rustdeskId: encryptedRustdesk,
-        lastPingAt: new Date(),
+        rustdeskPassword: encryptedPassword,
+        lastPingAt: null,
       },
     });
 
-    const isAdmin =
+    const isAdminOrPic =
       currentUser?.role === Role.ADMIN ||
-      currentUser?.role === Role.SUPER_ADMIN;
-    const enriched = this.enrichSite(created, isAdmin);
+      currentUser?.role === Role.SUPER_ADMIN ||
+      currentUser?.role === Role.PIC;
+    const enriched = this.enrichSite(created, isAdminOrPic);
     this.eventsGateway.emitDataChanged({
       entity: 'noc',
       action: 'createSite',
@@ -733,6 +749,9 @@ export class NocService {
           : {}),
         ...(dto.rustdeskId !== undefined
           ? { rustdeskId: this.encryptRustdeskId(dto.rustdeskId) }
+          : {}),
+        ...(dto.rustdeskPassword !== undefined
+          ? { rustdeskPassword: this.encryptRustdeskId(dto.rustdeskPassword) }
           : {}),
         verificationStatus: VerificationStatus.PENDING,
         verifiedById: null,

@@ -22,7 +22,11 @@ import {
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
 import { CctvPathModal } from "@/components/portal/cctv-path-modal";
 import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
-import { PcStatusBadge, useNowTick } from "@/components/portal/pc-status-badge";
+import {
+  PcStatusBadge,
+  RustdeskPasswordCopyButton,
+  useNowTick,
+} from "@/components/portal/pc-status-badge";
 import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
 import {
   DonutChartCard,
@@ -426,6 +430,11 @@ export function PicCommandDashboard() {
                   <Monitor className="h-3 w-3 text-[#f25f22]" />
                   <span>{selectedSite.rustdeskId ? "RustDesk & PC" : "Atur RustDesk"}</span>
                 </button>
+                {selectedSite.rustdeskPassword && (
+                  <RustdeskPasswordCopyButton
+                    password={selectedSite.rustdeskPassword}
+                  />
+                )}
                 {selectedSite.rustdeskUri && (
                   <a
                     href={selectedSite.rustdeskUri}

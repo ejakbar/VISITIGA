@@ -27,6 +27,7 @@ import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
 import {
   formatHeartbeatAge,
   PcStatusBadge,
+  RustdeskPasswordCopyButton,
   useNowTick,
 } from "@/components/portal/pc-status-badge";
 import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
@@ -567,15 +568,27 @@ function NocMonitoringContent() {
               {/* Action Buttons: One-Click RustDesk + Ticket + Status Toggle */}
               <div className="space-y-2 pt-1">
                 {selectedSite.rustdeskUri ? (
-                  <a
-                    href={selectedSite.rustdeskUri}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f25f22] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#dc4f14]"
-                  >
-                    <Monitor className="h-4 w-4" />
-                    <span>
-                      One-Click RustDesk ({selectedSite.rustdeskId})
-                    </span>
-                  </a>
+                  <div className="space-y-2">
+                    <a
+                      href={selectedSite.rustdeskUri}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f25f22] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#dc4f14]"
+                    >
+                      <Monitor className="h-4 w-4" />
+                      <span>
+                        One-Click RustDesk ({selectedSite.rustdeskId})
+                      </span>
+                    </a>
+                    {selectedSite.rustdeskPassword && (
+                      <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-[#f8f9ff] px-3 py-2 text-[11px]">
+                        <span className="font-semibold text-[#555d68]">
+                          Password Unattended:
+                        </span>
+                        <RustdeskPasswordCopyButton
+                          password={selectedSite.rustdeskPassword}
+                        />
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-200 py-2 text-center text-[11px] text-slate-400">
                     RustDesk ID belum diatur untuk site ini

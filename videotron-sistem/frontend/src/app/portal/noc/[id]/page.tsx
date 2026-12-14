@@ -23,6 +23,7 @@ import { DeleteSiteModal } from "@/components/portal/delete-site-modal";
 import {
   formatHeartbeatAge,
   PcStatusBadge,
+  RustdeskPasswordCopyButton,
   useNowTick,
 } from "@/components/portal/pc-status-badge";
 import { RustdeskAgentModal } from "@/components/portal/rustdesk-agent-modal";
@@ -361,6 +362,13 @@ function NocSiteDetailContent() {
                 <p className="mt-1 font-mono text-xs font-bold text-[#f25f22]">
                   {site.rustdeskId ?? "Belum dikonfigurasi"}
                 </p>
+                {site.rustdeskPassword && (
+                  <div className="mt-1.5">
+                    <RustdeskPasswordCopyButton
+                      password={site.rustdeskPassword}
+                    />
+                  </div>
+                )}
                 {typeof site.liveHeartbeat?.rustdeskRunning === "boolean" && (
                   <p className="mt-0.5 font-mono text-[10px] text-[#555d68]">
                     Aplikasi RustDesk:{" "}

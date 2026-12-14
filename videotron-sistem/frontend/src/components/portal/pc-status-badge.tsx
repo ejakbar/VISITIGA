@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check, Copy, Eye, EyeOff, KeyRound } from "lucide-react";
 import type { VideotronSiteDto } from "@/lib/portal-api";
 
 export const PC_ONLINE_THRESHOLD_MS = 90_000;
@@ -79,5 +80,50 @@ export function PcStatusBadge({
       <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
       <span>{compact ? "WAITING" : "BELUM ADA AGENT"}</span>
     </span>
+  );
+}
+
+export function RustdeskPasswordCopyButton({
+  password,
+}: {
+  password: string;
+}) {
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    void navigator.clipboard?.writeText(password);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10.5px] text-[#141c27]">
+      <KeyRound className="h-3 w-3 shrink-0 text-[#f25f22]" />
+      <span className="text-[10px] text-[#555d68]">Pass:</span>
+      <span className="font-bold">
+        {revealed ? password : "•".repeat(Math.min(10, Math.max(6, password.length)))}
+      </span>
+      <button
+        type="button"
+        onClick={() => setRevealed((v) => !v)}
+        title={revealed ? "Sembunyikan password" : "Lihat password"}
+        className="cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-[#141c27]"
+      >
+        {revealed ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+      </button>
+      <button
+        type="button"
+        onClick={handleCopy}
+        title="Salin password permanen RustDesk"
+        className="cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-[#f25f22]"
+      >
+        {copied ? (
+          <Check className="h-3 w-3 text-emerald-600" />
+        ) : (
+          <Copy className="h-3 w-3" />
+        )}
+      </button>
+    </div>
   );
 }

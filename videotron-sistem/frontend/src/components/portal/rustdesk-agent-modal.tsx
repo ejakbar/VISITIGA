@@ -7,8 +7,12 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
   Monitor,
   Save,
+  ShieldCheck,
   Terminal,
   X,
 } from "lucide-react";
@@ -23,13 +27,36 @@ import {
 import {
   formatHeartbeatAge,
   PcStatusBadge,
+  RustdeskPasswordCopyButton,
   useNowTick,
 } from "@/components/portal/pc-status-badge";
 import { VisitigaButton } from "@/components/ui/visitiga-ui";
 
-function buildAgentPs1Content(heartbeatUrl: string, agentToken: string): string {
+function escapePsSingleQuotes(val: string): string {
+  return val.replace(/'/g, "''");
+}
+
+function buildAgentPs1Content(
+  heartbeatUrl: string,
+  agentToken: string,
+  permanentPassword?: string,
+): string {
+  const safePw = permanentPassword
+    ? escapePsSingleQuotes(permanentPassword)
+    : "";
+  const passwordSnippet = safePw
+    ? `
+# Set Password Permanen RustDesk untuk Unattended Access (memerlukan Run as Administrator)
+$rdExe = Get-RustdeskExe
+if ($rdExe) {
+  & $rdExe --service 2>$null
+  & $rdExe --password '${safePw}' 2>$null
+  Write-Host "[VISITIGA Agent] Password permanen RustDesk diterapkan (mode tanpa ACC)." -ForegroundColor Cyan
+}`
+    : "";
+
   return `<#
-  VISITIGA NOC Heartbeat & RustDesk Status Agent (Windows)
+  VISITIGA NOC Heartbeat & RustDesk Unattended Agent (Windows)
   Jalankan di PC lokasi videotron yang di-remote menggunakan RustDesk.
 #>
 $ErrorActionPreference = "SilentlyContinue"
@@ -37,18 +64,24 @@ $HeartbeatUrl = "${heartbeatUrl}"
 $AgentToken   = "${agentToken}"
 $IntervalSec  = 30
 
-function Get-RustdeskState {
-  $running = [bool](Get-Process -Name "rustdesk" -ErrorAction SilentlyContinue)
+function Get-RustdeskExe {
   $paths = @(
     "$env:ProgramFiles\\RustDesk\\rustdesk.exe",
     "\${env:ProgramFiles(x86)}\\RustDesk\\rustdesk.exe",
     "$env:LOCALAPPDATA\\RustDesk\\rustdesk.exe"
   )
-  $exe = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
-  if (-not $exe) {
+  $found = $paths | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if (-not $found) {
     $cmd = Get-Command "rustdesk.exe" -ErrorAction SilentlyContinue
-    if ($cmd) { $exe = $cmd.Source }
+    if ($cmd) { $found = $cmd.Source }
   }
+  return $found
+}
+${passwordSnippet}
+
+function Get-RustdeskState {
+  $running = [bool](Get-Process -Name "rustdesk" -ErrorAction SilentlyContinue)
+  $exe = Get-RustdeskExe
   $rdId = $null
   if ($exe) {
     $raw = (& $exe --get-id 2>$null | Out-String).Trim() -replace "\\s+", ""
@@ -94,11 +127,16 @@ export function RustdeskAgentModal({
   const nowMs = useNowTick(10_000);
   const [liveSite, setLiveSite] = useState<VideotronSiteDto>(site);
   const [rustdeskId, setRustdeskId] = useState(site.rustdeskId ?? "");
+  const [rustdeskPassword, setRustdeskPassword] = useState(
+    site.rustdeskPassword ?? "",
+  );
+  const [showPassword, setShowPassword] = useState(false);
   const [agentConfig, setAgentConfig] = useState<NocSiteAgentConfigDto | null>(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [savingId, setSavingId] = useState(false);
   const [pinging, setPinging] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedPwCmd, setCopiedPwCmd] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,7 +147,7 @@ export function RustdeskAgentModal({
         if (active) setAgentConfig(cfg);
       })
       .catch(() => {
-        // Fallback tetap biarkan UI edit RustDesk ID berjalan
+        // Fallback tetap biarkan UI edit RustDesk berjalan
       })
       .finally(() => {
         if (active) setLoadingConfig(false);
@@ -128,6 +166,13 @@ export function RustdeskAgentModal({
     return `${base}/noc/sites/${site.id}/heartbeat`;
   }, [site.id]);
 
+  const cleanPasswordForCmd = rustdeskPassword.trim();
+  const setPasswordCommand = useMemo(() => {
+    if (!cleanPasswordForCmd) return "";
+    const escaped = escapePsSingleQuotes(cleanPasswordForCmd);
+    return `$rd="$env:ProgramFiles\\RustDesk\\rustdesk.exe"; if(!(Test-Path $rd)){$rd="$env:LOCALAPPDATA\\RustDesk\\rustdesk.exe"}; & $rd --service; & $rd --password '${escaped}'; Write-Host "Password permanen RustDesk aktif!"`;
+  }, [cleanPasswordForCmd]);
+
   const oneLineCommand = useMemo(() => {
     if (!agentConfig?.agentToken) return "";
     return `powershell -NoProfile -ExecutionPolicy Bypass -Command "while($true){try{$p=Get-Process rustdesk -EA 0;$b=@{rustdeskRunning=[bool]$p;agentNotes='PC='+$env:COMPUTERNAME}|ConvertTo-Json -Compress;Invoke-RestMethod -Method Post -Uri '${heartbeatUrl}' -Headers @{Authorization='Bearer ${agentConfig.agentToken}';'Content-Type'='application/json'} -Body $b -TimeoutSec 10|Out-Null;Write-Host 'PING OK' (Get-Date -Format HH:mm:ss)}catch{Write-Warning $_};Start-Sleep 30}"`;
@@ -140,16 +185,24 @@ export function RustdeskAgentModal({
     setFeedback(null);
     try {
       const cleanId = rustdeskId.replace(/\s+/g, "").trim();
+      const cleanPw = rustdeskPassword.trim();
       const updated = await updateNocSite(site.id, {
         rustdeskId: cleanId || null,
+        rustdeskPassword: cleanPw || null,
       });
       setLiveSite(updated);
       setRustdeskId(updated.rustdeskId ?? "");
-      setFeedback("ID RustDesk berhasil disimpan untuk titik ini.");
-      await onUpdated(updated, `ID RustDesk untuk "${updated.name}" diperbarui.`);
+      setRustdeskPassword(updated.rustdeskPassword ?? "");
+      setFeedback(
+        "ID & Password permanen RustDesk tersimpan (terenkripsi AES-256-GCM).",
+      );
+      await onUpdated(
+        updated,
+        `Konfigurasi RustDesk untuk "${updated.name}" diperbarui.`,
+      );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Gagal menyimpan ID RustDesk.",
+        err instanceof Error ? err.message : "Gagal menyimpan konfigurasi RustDesk.",
       );
     } finally {
       setSavingId(false);
@@ -185,9 +238,20 @@ export function RustdeskAgentModal({
     setTimeout(() => setCopiedCmd(false), 2000);
   };
 
+  const handleCopyPwCommand = async () => {
+    if (!setPasswordCommand) return;
+    await navigator.clipboard.writeText(setPasswordCommand);
+    setCopiedPwCmd(true);
+    setTimeout(() => setCopiedPwCmd(false), 2000);
+  };
+
   const handleDownloadScript = () => {
     if (!agentConfig?.agentToken) return;
-    const content = buildAgentPs1Content(heartbeatUrl, agentConfig.agentToken);
+    const content = buildAgentPs1Content(
+      heartbeatUrl,
+      agentConfig.agentToken,
+      cleanPasswordForCmd || undefined,
+    );
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -213,7 +277,7 @@ export function RustdeskAgentModal({
             </span>
             <div>
               <h2 className="text-sm font-extrabold text-[#141c27]">
-                Konfigurasi Remote RustDesk &amp; Status PC
+                Konfigurasi Remote RustDesk &amp; Unattended Password
               </h2>
               <p className="text-[11px] text-[#555d68]">{liveSite.name}</p>
             </div>
@@ -263,39 +327,104 @@ export function RustdeskAgentModal({
           </div>
         )}
 
-        {/* Form RustDesk ID */}
-        <form onSubmit={handleSaveRustdesk} className="space-y-2.5">
-          <label className="block text-xs font-semibold text-[#141c27]">
-            ID RustDesk PC Tujuan
-          </label>
-          <div className="flex gap-2">
+        {/* Form RustDesk ID + Permanent Password */}
+        <form onSubmit={handleSaveRustdesk} className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#141c27]">
+              ID RustDesk PC Tujuan
+            </label>
             <input
               type="text"
               value={rustdeskId}
               onChange={(e) => setRustdeskId(e.target.value)}
               placeholder="Contoh: 182940511"
-              className="h-10 flex-1 rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-xl bg-[#eff4ff] px-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
             />
+          </div>
+
+          <div>
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#141c27]">
+              <KeyRound className="h-3.5 w-3.5 text-[#f25f22]" />
+              <span>Password Permanen RustDesk (Tanpa ACC di PC Tujuan)</span>
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={rustdeskPassword}
+                onChange={(e) => setRustdeskPassword(e.target.value)}
+                placeholder="Masukkan password permanen untuk unattended access..."
+                className="h-10 w-full rounded-xl bg-[#eff4ff] pr-10 pl-3 font-mono text-xs text-[#141c27] placeholder:text-slate-400 focus:border-[#f25f22] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded p-1 text-slate-400 hover:text-[#141c27]"
+                aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-[#555d68]">
+              Disimpan terenkripsi. Saat remote jarak jauh tanpa teknisi di lokasi, masukkan password ini agar langsung masuk tanpa klik Accept.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {liveSite.rustdeskPassword && (
+                <RustdeskPasswordCopyButton password={liveSite.rustdeskPassword} />
+              )}
+              {liveSite.rustdeskUri && (
+                <a
+                  href={liveSite.rustdeskUri}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#fff4ef] px-2.5 py-1.5 text-[11px] font-bold text-[#f25f22] hover:bg-[#ffe5d8]"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>Buka RustDesk App</span>
+                </a>
+              )}
+            </div>
             <VisitigaButton type="submit" size="sm" disabled={savingId}>
               <Save className="h-3.5 w-3.5" />
-              <span>{savingId ? "Menyimpan..." : "Simpan ID"}</span>
+              <span>{savingId ? "Menyimpan..." : "Simpan ID & Password"}</span>
             </VisitigaButton>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-[#555d68]">
-              Buka aplikasi RustDesk di PC videotron lalu masukkan angkanya di atas (atau jalankan agent di bawah agar terdeteksi otomatis).
-            </p>
-            {liveSite.rustdeskUri && (
-              <a
-                href={liveSite.rustdeskUri}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#fff4ef] px-2.5 py-1 text-[11px] font-bold text-[#f25f22] hover:bg-[#ffe5d8]"
-              >
-                <ExternalLink className="h-3 w-3" />
-                <span>Buka RustDesk App</span>
-              </a>
-            )}
-          </div>
         </form>
+
+        {/* Setup Password Permanen di PC Tujuan (Sekali saja saat pemasangan) */}
+        {setPasswordCommand && (
+          <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              <span>Terapkan Password Permanen di PC Tujuan (Sekali Saja)</span>
+            </div>
+            <p className="text-[11px] text-emerald-900">
+              Di PC videotron (buka PowerShell <strong>Run as Administrator</strong>),
+              jalankan perintah ini atau aktifkan <em>Set permanent password</em>{" "}
+              di menu <strong>Security → Unlock</strong> RustDesk agar tidak meminta ACC lagi:
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleCopyPwCommand()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-50"
+            >
+              {copiedPwCmd ? (
+                <Check className="h-3 w-3 text-emerald-600" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
+              <span>
+                {copiedPwCmd
+                  ? "Perintah Password Disalin!"
+                  : "Salin Perintah Set Password (--password)"}
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* Agent Heartbeat Setup untuk status ONLINE/OFFLINE otomatis */}
         <div className="space-y-2.5 border-t border-slate-100 pt-3">
@@ -306,11 +435,9 @@ export function RustdeskAgentModal({
             </p>
           </div>
           <p className="text-[11px] leading-relaxed text-[#555d68]">
-            Jalankan perintah/script berikut pada PC tujuan yang memakai RustDesk.
-            Selama PC menyala &amp; online, agent mengirim ping tiap{" "}
-            <strong>30 detik</strong> + mengecek proses RustDesk. Jika PC mati
-            atau putus internet &gt; <strong>90 detik</strong>, status otomatis
-            berubah menjadi <strong className="text-red-600">PC OFFLINE</strong>.
+            Jalankan perintah/script berikut di PC tujuan. Selama PC menyala, agent mengirim sinyal tiap{" "}
+            <strong>30 detik</strong>; jika mati &gt; <strong>90 detik</strong>, status portal otomatis{" "}
+            <strong className="text-red-600">PC OFFLINE</strong>. File <code>.ps1</code> yang diunduh sudah otomatis menyertakan password permanen di atas jika diisi.
           </p>
 
           {loadingConfig ? (
@@ -336,7 +463,7 @@ export function RustdeskAgentModal({
                   <span>
                     {copiedCmd
                       ? "Perintah Disalin!"
-                      : "Salin Perintah PowerShell"}
+                      : "Salin Perintah Heartbeat"}
                   </span>
                 </button>
                 <button

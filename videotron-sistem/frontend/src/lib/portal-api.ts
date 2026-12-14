@@ -258,6 +258,7 @@ export interface TicketDto {
     location: string;
     status: "NORMAL" | "NEEDS_ATTENTION";
     rustdeskId: string | null;
+    rustdeskPassword?: string | null;
   } | null;
   serviceOrder?: {
     id: string;
@@ -478,6 +479,8 @@ export interface VideotronSiteDto {
     hlsUrl: string | null;
   } | null;
   rustdeskId: string | null;
+  rustdeskPassword?: string | null;
+  hasRustdeskPassword?: boolean;
   rustdeskUri: string | null;
   lastHeartbeatAt: string | null;
   lastPingAt?: string | null;
@@ -540,6 +543,7 @@ export function createNocSite(payload: {
   status?: SiteStatus;
   cctvUrl?: string;
   rustdeskId?: string;
+  rustdeskPassword?: string;
 }) {
   return portalJson<VideotronSiteDto>("/noc/sites", {
     method: "POST",
@@ -557,6 +561,7 @@ export function updateNocSite(
     status: SiteStatus;
     cctvUrl: string | null;
     rustdeskId: string | null;
+    rustdeskPassword: string | null;
   }>,
 ) {
   return portalJson<VideotronSiteDto>(`/noc/sites/${id}`, {

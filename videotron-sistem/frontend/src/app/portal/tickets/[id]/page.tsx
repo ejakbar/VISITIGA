@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { CctvHlsPlayer } from "@/components/portal/cctv-hls-player";
+import { RustdeskPasswordCopyButton } from "@/components/portal/pc-status-badge";
 import { PortalShell, usePortalContext } from "@/components/portal/portal-shell";
 import {
   PrintDocumentHeader,
@@ -329,6 +330,8 @@ function TicketDetailBentoContent() {
   const isAdminReviewer =
     user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   const rustdeskId = siteDetail?.rustdeskId ?? ticket.site?.rustdeskId ?? null;
+  const rustdeskPassword =
+    siteDetail?.rustdeskPassword ?? ticket.site?.rustdeskPassword ?? null;
   const hasProblemPhoto = Boolean(problemPhotoUrl);
   const hasResolvedPhoto = Boolean(resolvedPhotoUrl);
   const canResolve =
@@ -547,6 +550,11 @@ function TicketDetailBentoContent() {
                         </button>
                       )}
                     </div>
+                    {rustdeskPassword && (
+                      <div className="mt-1">
+                        <RustdeskPasswordCopyButton password={rustdeskPassword} />
+                      </div>
+                    )}
                   </div>
                 </div>
 
