@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CountryCodeSelector } from "@/components/ui/country-code-selector";
 import { sanitizeDynamicText } from "@/lib/sanitize";
 import {
@@ -38,29 +38,6 @@ const SUBJECT_OPTIONS = [
   "Survei Lokasi & Konsultasi Pengadaan Baru",
 ] as const;
 
-const REGIONAL_DEPOTS = [
-  {
-    city: "Bandung HQ",
-    badge: "Perakitan",
-    detail: "Jl. Setra Dago Barat (Stock Sparepart & Lab QC)",
-  },
-  {
-    city: "Jakarta Hub",
-    badge: "Service Hub",
-    detail: "Koridor Gatot Subroto & Hub Logistik Halim",
-  },
-  {
-    city: "Surabaya Desk",
-    badge: "Area Timur",
-    detail: "Layanan Representatif Area Jatim & Bali",
-  },
-  {
-    city: "Jateng & DIY",
-    badge: "Mobile Unit",
-    detail: "Armada Mobile Service Semarang - Yogyakarta",
-  },
-] as const;
-
 function formatCurrencyIdr(val: number | null): string {
   if (val === null || val === undefined) return "Menunggu Kalkulasi Admin";
   return new Intl.NumberFormat("id-ID", {
@@ -84,10 +61,6 @@ export function ContactServicePortal() {
   const [subject, setSubject] = useState<string>(SUBJECT_OPTIONS[0]);
   const [message, setMessage] = useState("");
 
-  const [numA, setNumA] = useState(3);
-  const [numB, setNumB] = useState(9);
-  const [sumAnswer, setSumAnswer] = useState("");
-
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
@@ -99,27 +72,9 @@ export function ContactServicePortal() {
   const [trackedOrder, setTrackedOrder] =
     useState<TrackedServiceOrderDto | null>(null);
 
-  useEffect(() => {
-    setNumA(Math.floor(Math.random() * 8) + 2);
-    setNumB(Math.floor(Math.random() * 8) + 2);
-  }, []);
-
-  const regenerateMath = () => {
-    setNumA(Math.floor(Math.random() * 8) + 2);
-    setNumB(Math.floor(Math.random() * 8) + 2);
-    setSumAnswer("");
-  };
-
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
-
-    if (Number(sumAnswer.trim()) !== numA + numB) {
-      setSubmitError(
-        `Jawaban penjumlahan belum tepat (${numA} + ${numB} = ${numA + numB}).`,
-      );
-      return;
-    }
 
     const digitsOnly = clientPhone.replace(/\D/g, "");
     if (digitsOnly.length < 7 || digitsOnly.length > 13) {
@@ -150,7 +105,6 @@ export function ContactServicePortal() {
       setClientEmail("");
       setLocation("");
       setMessage("");
-      regenerateMath();
     } catch (err) {
       setSubmitError(
         err instanceof Error ? err.message : "Terjadi kendala pengiriman form.",
@@ -418,22 +372,6 @@ export function ContactServicePortal() {
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-[#141c27]">
-                    Verifikasi Keamanan:{" "}
-                    <span className="font-mono font-normal text-[#404040]">
-                      {numA} + {numB} =
-                    </span>
-                  </label>
-                  <SoftFieldInput
-                    required
-                    inputMode="numeric"
-                    placeholder="Enter sum"
-                    value={sumAnswer}
-                    onChange={(e) => setSumAnswer(e.target.value)}
-                  />
-                </div>
-
                 <div className="space-y-2 pt-1">
                   <VisitigaButton
                     type="submit"
@@ -574,7 +512,7 @@ export function ContactServicePortal() {
           </div>
         </Reveal>
 
-        {/* Right Column: HQ Bandung Card & Regional Depots */}
+        {/* Right Column: HQ Bandung Card */}
         <div className="flex flex-col gap-5 lg:col-span-5">
           {/* Card 1: Kantor Pusat & Fabrikasi */}
           <Reveal direction="right" delayMs={80}>
@@ -697,50 +635,6 @@ export function ContactServicePortal() {
                   </div>
                 </div>
               )}
-            </div>
-          </Reveal>
-
-          {/* Card 2: Jaringan Depo Regional */}
-          <Reveal direction="right" delayMs={160}>
-            <div className="space-y-3.5 rounded-xl border border-[#e4e7ec]/80 bg-white p-5 shadow-2xs transition-shadow duration-300 hover:shadow-md">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#e6eefd]">
-                  <img
-                    src="/figma/contact-regional-hub.svg"
-                    alt=""
-                    className="h-4 w-4"
-                  />
-                </div>
-                <div>
-                  <h2 className="text-[15px] font-bold text-[#141c27]">
-                    Jaringan Depo Regional
-                  </h2>
-                  <p className="text-[11.5px] font-medium text-[#5d5e62]">
-                    Hub Logistik &amp; Teknisi Lapangan
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {REGIONAL_DEPOTS.map((depot) => (
-                  <div
-                    key={depot.city}
-                    className="space-y-0.5 rounded-lg bg-[#eff4ff] p-2.5 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#e6eefd]"
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-[#141c27]">
-                        {depot.city}
-                      </span>
-                      <span className="rounded bg-[#e6eefd] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#f25f22]">
-                        {depot.badge}
-                      </span>
-                    </div>
-                    <p className="text-xs leading-snug text-[#5d5e62]">
-                      {depot.detail}
-                    </p>
-                  </div>
-                ))}
-              </div>
             </div>
           </Reveal>
         </div>
