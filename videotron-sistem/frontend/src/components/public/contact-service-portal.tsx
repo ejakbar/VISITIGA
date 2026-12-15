@@ -601,14 +601,6 @@ export function ContactServicePortal() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#29313c]/90 via-[#29313c]/40 to-transparent" />
                   <div className="absolute inset-x-3.5 bottom-3 flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold text-[#eaf1ff]">
-                        Lab Uji Coba Videotron Antapani
-                      </p>
-                      <p className="font-mono text-[10.5px] text-[#bfc7d4]">
-                        Lat: -6.9147° S, Long: 107.6582° E
-                      </p>
-                    </div>
 
                     <div className="flex items-center gap-1.5">
                       <button
