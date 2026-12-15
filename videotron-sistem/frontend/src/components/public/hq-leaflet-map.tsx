@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 
-const HQ_COORDS: [number, number] = [-6.9147, 107.6582];
+const HQ_COORDS: [number, number] = [-6.9102766, 107.6589753];
 
 function AutoResizeHqMap() {
   const map = useMap();
@@ -39,7 +39,7 @@ export default function HqLeafletMap() {
     <div className="relative min-h-[220px] w-full flex-1 overflow-hidden rounded-lg border border-[#e4e7ec]">
       <MapContainer
         center={HQ_COORDS}
-        zoom={15}
+        zoom={17}
         scrollWheelZoom={false}
         className="absolute inset-0 z-0 h-full w-full"
       >
@@ -52,7 +52,7 @@ export default function HqLeafletMap() {
           <Popup>
             <strong>PT Visi Tiga Media — HQ &amp; Lab QC</strong>
             <br />
-            Jl. Setra Dago Barat No.9 Antapani, Bandung
+            Jl. Setra Dago Bar. No.9, Antapani Kulon, Kec. Antapani, Kota Bandung, Jawa Barat 40291
           </Popup>
         </Marker>
       </MapContainer>

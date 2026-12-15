@@ -553,7 +553,7 @@ export function ContactServicePortal() {
                     className="mt-0.5 h-3.5 w-2.5 shrink-0"
                   />
                   <p>
-                    Jl. Setra Dago Barat No.9, Antapani Wetan, Kec. Antapani, Kota
+                    Jl. Setra Dago Bar. No.9, Antapani Kulon, Kec. Antapani, Kota
                     Bandung, Jawa Barat 40291
                   </p>
                 </div>
@@ -579,7 +579,7 @@ export function ContactServicePortal() {
                 <DynamicHqLeafletMap />
                 <div className="flex shrink-0 items-center justify-end text-xs">
                   <a
-                    href="https://www.google.com/maps/search/?api=1&query=-6.9147,107.6582"
+                    href="https://www.google.com/maps/search/?api=1&query=Jl.+Setra+Dago+Bar.+No.9,+Antapani+Kulon,+Kec.+Antapani,+Kota+Bandung,+Jawa+Barat+40291"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-bold text-[#f25f22] hover:underline"
