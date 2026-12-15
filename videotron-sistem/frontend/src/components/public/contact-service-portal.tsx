@@ -28,7 +28,12 @@ import {
 
 const DynamicHqLeafletMap = dynamic(
   () => import("@/components/public/hq-leaflet-map"),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-[220px] w-full flex-1 animate-pulse rounded-lg border border-[#e4e7ec] bg-[#eff4ff]" />
+    ),
+  },
 );
 
 const SUBJECT_OPTIONS = [
@@ -49,7 +54,6 @@ function formatCurrencyIdr(val: number | null): string {
 
 export function ContactServicePortal() {
   const [activeTab, setActiveTab] = useState<"submit" | "track">("submit");
-  const [showInteractiveMap, setShowInteractiveMap] = useState(false);
 
   const [clientName, setClientName] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -571,62 +575,19 @@ export function ContactServicePortal() {
                 </div>
               </div>
 
-              {showInteractiveMap ? (
-                <div className="flex flex-1 flex-col gap-2">
-                  <DynamicHqLeafletMap />
-                  <div className="flex shrink-0 items-center justify-between text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setShowInteractiveMap(false)}
-                      className="cursor-pointer font-semibold text-[#555d68] hover:text-[#141c27]"
-                    >
-                      ← Kembali ke Pratinjau
-                    </button>
-                    <a
-                      href="https://www.google.com/maps/search/?api=1&query=-6.9147,107.6582"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-bold text-[#f25f22] hover:underline"
-                    >
-                      Buka di Google Maps ↗
-                    </a>
-                  </div>
+              <div className="flex flex-1 flex-col gap-2">
+                <DynamicHqLeafletMap />
+                <div className="flex shrink-0 items-center justify-end text-xs">
+                  <a
+                    href="https://www.google.com/maps/search/?api=1&query=-6.9147,107.6582"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#f25f22] hover:underline"
+                  >
+                    Buka di Google Maps ↗
+                  </a>
                 </div>
-              ) : (
-                <div className="relative min-h-[220px] w-full flex-1 overflow-hidden rounded-lg">
-                  <img
-                    src="/figma/contact-map-antapani.png"
-                    alt="Lab Uji Coba Videotron Antapani"
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#29313c]/90 via-[#29313c]/40 to-transparent" />
-                  <div className="absolute inset-x-3.5 bottom-3 flex items-center justify-between gap-2">
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowInteractiveMap(true)}
-                        className="cursor-pointer rounded bg-white/15 px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-xs hover:bg-white/25"
-                      >
-                        Peta Live
-                      </button>
-                      <a
-                        href="https://www.google.com/maps/search/?api=1&query=-6.9147,107.6582"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded bg-[#f25f22] px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-[#dc4f14]"
-                      >
-                        <span>Arahkan</span>
-                        <img
-                          src="/figma/contact-map-dir.svg"
-                          alt=""
-                          className="h-2.5 w-2.5"
-                        />
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           </Reveal>
         </div>
