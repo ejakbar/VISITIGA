@@ -1,10 +1,27 @@
 "use client";
 
 import { useEffect } from "react";
-import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
+import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 
 const HQ_COORDS: [number, number] = [-6.9147, 107.6582];
+
+function AutoResizeHqMap() {
+  const map = useMap();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => map.invalidateSize(), 150);
+    const container = map.getContainer();
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [map]);
+
+  return null;
+}
 
 export default function HqLeafletMap() {
   useEffect(() => {
@@ -19,13 +36,14 @@ export default function HqLeafletMap() {
   }, []);
 
   return (
-    <div className="h-[200px] w-full overflow-hidden rounded-lg border border-[#e4e7ec]">
+    <div className="relative min-h-[220px] w-full flex-1 overflow-hidden rounded-lg border border-[#e4e7ec]">
       <MapContainer
         center={HQ_COORDS}
         zoom={15}
         scrollWheelZoom={false}
-        className="h-full w-full z-0"
+        className="absolute inset-0 z-0 h-full w-full"
       >
+        <AutoResizeHqMap />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

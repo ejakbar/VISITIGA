@@ -148,8 +148,8 @@ export function ContactServicePortal() {
     <section className="w-full bg-gradient-to-b from-white via-[#f8f9ff] to-[#f8f9ff] pt-4 pb-12 lg:pb-16">
       <div className="mx-auto grid max-w-[1140px] grid-cols-1 gap-5 px-5 sm:px-8 lg:grid-cols-12">
         {/* Left Column: Form & Service Order Tracker */}
-        <Reveal direction="left" className="lg:col-span-7">
-          <div className="rounded-2xl bg-white p-5 shadow-[0_12px_36px_-16px_rgba(15,23,42,0.09)] ring-1 ring-slate-900/[0.05] sm:p-7">
+        <Reveal direction="left" className="h-full lg:col-span-7">
+          <div className="h-full rounded-2xl bg-white p-5 shadow-[0_12px_36px_-16px_rgba(15,23,42,0.09)] ring-1 ring-slate-900/[0.05] sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/[0.06] pb-4">
               <div>
                 <h2 className="text-xl font-bold tracking-[-0.5px] text-[#141c27] sm:text-2xl">
@@ -513,10 +513,10 @@ export function ContactServicePortal() {
         </Reveal>
 
         {/* Right Column: HQ Bandung Card */}
-        <div className="flex flex-col gap-5 lg:col-span-5">
+        <div className="flex h-full flex-col gap-5 lg:col-span-5">
           {/* Card 1: Kantor Pusat & Fabrikasi */}
-          <Reveal direction="right" delayMs={80}>
-            <div className="space-y-3.5 rounded-xl border border-[#e4e7ec]/80 bg-white p-5 shadow-2xs transition-shadow duration-300 hover:shadow-md">
+          <Reveal direction="right" delayMs={80} className="flex-1">
+            <div className="flex h-full flex-col gap-3.5 rounded-xl border border-[#e4e7ec]/80 bg-white p-5 shadow-2xs transition-shadow duration-300 hover:shadow-md">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#e6eefd]">
@@ -572,9 +572,9 @@ export function ContactServicePortal() {
               </div>
 
               {showInteractiveMap ? (
-                <div className="space-y-2">
+                <div className="flex flex-1 flex-col gap-2">
                   <DynamicHqLeafletMap />
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex shrink-0 items-center justify-between text-xs">
                     <button
                       type="button"
                       onClick={() => setShowInteractiveMap(false)}
@@ -593,7 +593,7 @@ export function ContactServicePortal() {
                   </div>
                 </div>
               ) : (
-                <div className="relative h-36 w-full overflow-hidden rounded-lg">
+                <div className="relative min-h-[220px] w-full flex-1 overflow-hidden rounded-lg">
                   <img
                     src="/figma/contact-map-antapani.png"
                     alt="Lab Uji Coba Videotron Antapani"
